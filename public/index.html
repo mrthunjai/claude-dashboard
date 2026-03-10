@@ -351,14 +351,14 @@
     }
 
     .btn-allow, .btn-deny-small {
-      flex: 1;
-      padding: 6px;
+      padding: 6px 16px;
       border: none;
-      border-radius: 5px;
+      border-radius: 6px;
       font-size: 11px;
       font-weight: 600;
       cursor: pointer;
       transition: all 0.15s;
+      white-space: nowrap;
     }
 
     .btn-allow {
@@ -797,9 +797,8 @@
     /* ── Chat Input Bar ──────────────────── */
     .chat-input-bar {
       display: flex;
-      align-items: flex-end;
-      gap: 10px;
-      padding: 16px 24px;
+      align-items: stretch;
+      padding: 12px 24px 16px;
       border-top: 1px solid var(--border);
       background: linear-gradient(to top, var(--surface), rgba(20,18,16,0.95));
     }
@@ -828,6 +827,7 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
       font-size: 14px;
       padding: 10px 14px;
+      padding-right: 46px;
       border-radius: 12px;
       outline: none;
       resize: none;
@@ -842,17 +842,19 @@
       background: var(--purple);
       color: #0b0a09;
       border: none;
-      width: 34px;
-      height: 34px;
-      border-radius: 10px;
-      font-size: 15px;
-      font-weight: 600;
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      font-size: 14px;
       cursor: pointer;
       transition: all 0.15s;
       display: flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
+      position: absolute;
+      right: 6px;
+      bottom: 6px;
     }
 
     .btn-send:hover { background: #b69dfc; transform: scale(1.05); }
@@ -1397,10 +1399,10 @@
           <div class="chat-input-bar">
             <div class="chat-input-wrap">
               <textarea id="pty-chat-textarea" placeholder="Send a message..." rows="1"></textarea>
+              <button class="btn-send" id="pty-chat-send" onclick="sendPtyChatMessage()" title="Send (Enter)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+              </button>
             </div>
-            <button class="btn-send" id="pty-chat-send" onclick="sendPtyChatMessage()" title="Send (Enter)">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-            </button>
           </div>
         </div>
       `;
@@ -1623,12 +1625,14 @@
         bar.innerHTML = `
           <div style="display:flex; align-items:center; gap:10px; padding:12px 16px; border-top:1px solid rgba(245,158,11,0.2); background:rgba(245,158,11,0.04);">
             <div style="width:8px;height:8px;border-radius:50%;background:var(--amber);box-shadow:0 0 6px var(--amber-glow);flex-shrink:0;"></div>
-            <div style="flex:1;">
+            <div style="flex:1;min-width:0;">
               <div style="font-size:12px;color:var(--amber);font-weight:500;">Waiting for approval</div>
-              <div style="font-size:11px;color:var(--text-muted);font-family:'SF Mono',monospace;margin-top:2px;">${esc(s.approvalDetail || "")}</div>
+              <div style="font-size:11px;color:var(--text-muted);font-family:'SF Mono',monospace;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(s.approvalDetail || "")}</div>
             </div>
-            <button class="btn-allow" onclick="approvePty('${s.id}')" style="padding:6px 16px;">Allow</button>
-            <button class="btn-deny-small" onclick="denyPty('${s.id}')" style="padding:6px 16px;">Deny</button>
+            <div style="display:flex;gap:8px;flex-shrink:0;">
+              <button class="btn-allow" onclick="approvePty('${s.id}')">Allow</button>
+              <button class="btn-deny-small" onclick="denyPty('${s.id}')">Deny</button>
+            </div>
           </div>`;
       } else if (s.activity === "idle" || s.status === "exited") {
         bar.innerHTML = `
