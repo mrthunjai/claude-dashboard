@@ -1,0 +1,2522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Claude Dashboard</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/github-dark-dimmed.min.css">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    /* ── Scrollbar ────────────────────────── */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(232,226,218,0.08);
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(232,226,218,0.14); }
+
+    :root {
+      --bg: #0b0a09;
+      --surface: #141210;
+      --surface-hover: #1a1815;
+      --border: rgba(232,226,218,0.08);
+      --border-hover: rgba(232,226,218,0.14);
+      --text: #d4d1cc;
+      --text-dim: #a8a49e;
+      --text-muted: #5c5750;
+      --green: #22c55e;
+      --green-dim: rgba(34,197,94,0.1);
+      --green-glow: rgba(34,197,94,0.4);
+      --amber: #f59e0b;
+      --amber-dim: rgba(245,158,11,0.1);
+      --amber-glow: rgba(245,158,11,0.3);
+      --red: #ef4444;
+      --red-dim: rgba(239,68,68,0.1);
+      --purple: #a78bfa;
+      --purple-dim: rgba(167,139,250,0.1);
+      --blue: #60a5fa;
+      --blue-dim: rgba(96,165,250,0.1);
+      --cyan: #22d3ee;
+      --cyan-dim: rgba(34,211,238,0.1);
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      min-height: 100vh;
+    }
+
+    /* ── Top Bar ─────────────────────────── */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 24px 14px 90px;
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(11,10,9,0.9);
+      backdrop-filter: blur(16px);
+      -webkit-app-region: drag;
+    }
+
+    .topbar-right, .topbar-left { -webkit-app-region: no-drag; }
+
+    .topbar-left { display: flex; align-items: center; gap: 14px; }
+
+    .logo {
+      font-size: 16px;
+      font-weight: 700;
+      background: linear-gradient(135deg, #a78bfa, #60a5fa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .badge {
+      font-size: 11px;
+      padding: 2px 10px;
+      border-radius: 99px;
+      font-family: "SF Mono", "Fira Code", monospace;
+    }
+
+    .badge-count { color: var(--text-muted); background: rgba(232,226,218,0.04); }
+
+    .badge-alert {
+      color: var(--amber);
+      background: var(--amber-dim);
+      animation: pulse-bg 2s ease-in-out infinite;
+    }
+
+    @keyframes pulse-bg {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.6; }
+    }
+
+    .topbar-right { display: flex; gap: 8px; }
+
+    .btn-subtle {
+      background: rgba(232,226,218,0.04);
+      color: var(--text-dim);
+      border: 1px solid var(--border);
+      padding: 6px 14px;
+      border-radius: 7px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .btn-subtle:hover { background: rgba(232,226,218,0.08); color: var(--text); }
+
+    .btn-primary {
+      background: var(--purple-dim);
+      color: var(--purple);
+      border: 1px solid rgba(167,139,250,0.2);
+      padding: 6px 14px;
+      border-radius: 7px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .btn-primary:hover { background: rgba(167,139,250,0.18); }
+
+    /* ── Main Layout ──────────────────────── */
+    .main {
+      display: flex;
+      height: calc(100vh - 53px);
+    }
+
+    /* ── Left: Monitor Panel ──────────────── */
+    .monitor-panel {
+      width: 400px;
+      min-width: 260px;
+      max-width: 700px;
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+      padding: 12px;
+      flex-shrink: 0;
+    }
+
+    .resize-handle {
+      width: 5px;
+      cursor: col-resize;
+      background: transparent;
+      flex-shrink: 0;
+      position: relative;
+      z-index: 10;
+      margin-left: -3px;
+      margin-right: -2px;
+    }
+    .resize-handle:hover, .resize-handle.active {
+      background: rgba(96,165,250,0.4);
+    }
+
+    .section-label {
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--text-muted);
+      margin: 14px 4px 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      user-select: none;
+      transition: color 0.15s;
+    }
+
+    .section-label:hover { color: var(--text-dim); }
+
+    .section-chevron {
+      font-size: 8px;
+      transition: transform 0.2s;
+      display: inline-block;
+    }
+
+    .section-chevron.collapsed { transform: rotate(-90deg); }
+
+    .section-cards { overflow: hidden; }
+    .section-cards.collapsed { display: none; }
+
+    /* Keyboard shortcut hints */
+    .kbd {
+      font-size: 11px;
+      font-family: "SF Mono", "Fira Code", monospace;
+      color: var(--text-muted);
+      background: rgba(232,226,218,0.04);
+      border: 1px solid var(--border);
+      padding: 2px 6px;
+      border-radius: 4px;
+      line-height: 18px;
+    }
+
+    /* ── Session Card ─────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 6px;
+      transition: background 0.2s, border-color 0.2s, box-shadow 0.2s, opacity 0.2s;
+      position: relative;
+      cursor: default;
+    }
+
+    .card-new { animation: fadeIn 0.25s ease; }
+
+    .card:hover { background: var(--surface-hover); }
+
+    .card.waiting {
+      border-color: rgba(245,158,11,0.4);
+      box-shadow: 0 0 16px rgba(245,158,11,0.06);
+    }
+
+    .card.inactive { opacity: 0.45; }
+
+    .card.interactive { cursor: pointer; }
+    .card.interactive.selected {
+      border-color: rgba(167,139,250,0.35);
+      background: rgba(167,139,250,0.04);
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .card-row-1 {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+
+    .card-identity { display: flex; align-items: center; gap: 8px; }
+
+    .status-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .dot-active { background: var(--green); box-shadow: 0 0 6px var(--green-glow); }
+    .dot-waiting { background: var(--amber); box-shadow: 0 0 6px var(--amber-glow); }
+    .dot-inactive { background: #3f3f46; }
+    .dot-exited { background: #3f3f46; }
+
+    .card-folder { font-size: 13px; font-weight: 600; }
+
+    .card-branch {
+      font-size: 10px;
+      color: var(--text-muted);
+      font-family: "SF Mono", "Fira Code", monospace;
+      background: rgba(232,226,218,0.04);
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+
+    .card-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-right: 16px;
+      flex-shrink: 0;
+    }
+
+    .card-row-2 {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+
+    .activity-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10px;
+      font-weight: 500;
+      padding: 1px 7px;
+      border-radius: 5px;
+    }
+
+    .pill-reading { background: var(--blue-dim); color: var(--blue); }
+    .pill-writing { background: var(--green-dim); color: var(--green); }
+    .pill-running { background: var(--purple-dim); color: var(--purple); }
+    .pill-thinking { background: rgba(232,226,218,0.05); color: var(--text-dim); }
+    .pill-waiting { background: var(--amber-dim); color: var(--amber); }
+    .pill-idle { background: rgba(232,226,218,0.03); color: var(--text-muted); }
+    .pill-working { background: var(--purple-dim); color: var(--purple); }
+    .pill-delegating { background: var(--cyan-dim); color: var(--cyan); }
+    .pill-browsing { background: var(--blue-dim); color: var(--blue); }
+
+    .card-tool {
+      font-size: 10px;
+      color: var(--text-muted);
+      font-family: "SF Mono", "Fira Code", monospace;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .card-prompt {
+      font-size: 11px;
+      color: var(--text-dim);
+      margin-bottom: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .card-message {
+      font-size: 12px;
+      color: var(--text-dim);
+      line-height: 1.4;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .card-type {
+      font-size: 9px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      padding: 1px 5px;
+      border-radius: 3px;
+      color: var(--text-muted);
+      background: rgba(232,226,218,0.04);
+    }
+
+    .card-type-interactive {
+      color: var(--purple);
+      background: var(--purple-dim);
+    }
+
+    /* ── Approval ─────────────────────────── */
+    .approval-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .btn-allow, .btn-deny-small {
+      flex: 1;
+      padding: 6px;
+      border: none;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .btn-allow {
+      background: var(--green-dim);
+      color: var(--green);
+      border: 1px solid rgba(34,197,94,0.2);
+    }
+
+    .btn-allow:hover { background: rgba(34,197,94,0.2); }
+
+    .btn-deny-small {
+      background: var(--red-dim);
+      color: var(--red);
+      border: 1px solid rgba(239,68,68,0.15);
+    }
+
+    .btn-deny-small:hover { background: rgba(239,68,68,0.18); }
+
+    .approval-hint {
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    /* ── Card dismiss ─────────────────────── */
+    .btn-dismiss {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 13px;
+      opacity: 0;
+      transition: opacity 0.15s;
+      padding: 2px 5px;
+      border-radius: 4px;
+    }
+
+    .card:hover .btn-dismiss { opacity: 1; }
+    .btn-dismiss:hover { color: var(--red); background: var(--red-dim); }
+
+    /* ── Right: Terminal Panel ─────────────── */
+    .terminal-panel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .terminal-empty {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+
+    .terminal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+    }
+
+    .terminal-header-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .terminal-header .folder {
+      color: var(--text-dim);
+      font-family: "SF Mono", "Fira Code", monospace;
+      font-size: 11px;
+    }
+
+    .terminal-body {
+      flex: 1;
+      padding: 4px;
+    }
+
+    /* xterm */
+    .xterm { padding: 4px; height: 100%; }
+
+    /* ── Chat View ────────────────────────── */
+    .chat-view {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 32px;
+    }
+
+    .chat-loading {
+      color: var(--text-muted);
+      font-size: 13px;
+      text-align: center;
+      padding: 60px;
+    }
+
+    .chat-msg {
+      margin-bottom: 24px;
+    }
+
+    .chat-role {
+      font-size: 11px;
+      font-weight: 600;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .chat-role-user { color: var(--purple); }
+    .chat-role-assistant { color: var(--blue); }
+
+    .chat-text {
+      font-size: 13px;
+      line-height: 1.7;
+      padding: 12px 16px;
+      border-radius: 10px;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+    }
+
+    .chat-user .chat-text {
+      background: rgba(167,139,250,0.06);
+      color: var(--text);
+      border: 1px solid rgba(167,139,250,0.12);
+      border-radius: 10px 10px 2px 10px;
+    }
+
+    .chat-assistant .chat-text {
+      background: rgba(232,226,218,0.02);
+      color: var(--text-dim);
+      border: 1px solid var(--border);
+      border-radius: 2px 10px 10px 10px;
+    }
+
+    .chat-tools {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-bottom: 8px;
+    }
+
+    .chat-tools-collapsible { margin-bottom: 8px; }
+
+    .chat-tools-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text-dim);
+      cursor: pointer;
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: rgba(232,226,218,0.03);
+      border: 1px solid var(--border);
+      user-select: none;
+      transition: all 0.15s;
+    }
+
+    .chat-tools-toggle:hover { background: rgba(232,226,218,0.06); color: var(--text); }
+
+    .chat-tools-chevron {
+      font-size: 8px;
+      transition: transform 0.2s;
+      display: inline-block;
+    }
+
+    .chat-tools-chevron.collapsed { transform: rotate(-90deg); }
+
+    .chat-tools.collapsed { display: none; }
+
+    .chat-tool {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-family: "SF Mono", "Fira Code", monospace;
+      color: var(--text-muted);
+      background: rgba(232,226,218,0.03);
+      border: 1px solid var(--border);
+      padding: 3px 10px;
+      border-radius: 6px;
+    }
+
+    .chat-tool-name {
+      color: var(--purple);
+      font-weight: 500;
+    }
+
+    .chat-tool-input {
+      color: var(--text-muted);
+      max-width: 300px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .chat-tool-expanded {
+      flex-basis: 100%;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 6px;
+    }
+
+    .chat-tool-header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .chat-tool-file {
+      color: var(--text-dim);
+      font-size: 11px;
+    }
+
+    .chat-tool-diff {
+      font-size: 11px;
+      line-height: 1.5;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .diff-remove {
+      background: rgba(239,68,68,0.08);
+      color: #f87171;
+      padding: 4px 8px;
+      white-space: pre-wrap;
+      word-break: break-all;
+      border-left: 2px solid rgba(239,68,68,0.3);
+    }
+
+    .diff-add {
+      background: rgba(34,197,94,0.08);
+      color: #4ade80;
+      padding: 4px 8px;
+      white-space: pre-wrap;
+      word-break: break-all;
+      border-left: 2px solid rgba(34,197,94,0.3);
+    }
+
+    .chat-tool-cmd {
+      display: block;
+      font-size: 11px;
+      font-family: "SF Mono", "Fira Code", monospace;
+      color: var(--text-dim);
+      background: rgba(0,0,0,0.2);
+      padding: 4px 8px;
+      border-radius: 4px;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    .chat-subagent {
+      flex-basis: 100%;
+      border: 1px solid rgba(34,211,238,0.15);
+      border-radius: 8px;
+      padding: 8px 10px;
+      background: rgba(34,211,238,0.02);
+    }
+
+    .chat-subagent-header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-family: "SF Mono", "Fira Code", monospace;
+      color: var(--cyan);
+      font-weight: 500;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .chat-subagent-header:hover { color: var(--text); }
+
+    .chat-subagent-chevron {
+      font-size: 8px;
+      transition: transform 0.2s;
+      display: inline-block;
+    }
+
+    .chat-subagent-chevron.collapsed { transform: rotate(-90deg); }
+
+    .chat-subagent-tools {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 3px;
+      margin-top: 6px;
+      padding-left: 4px;
+      border-left: 2px solid rgba(34,211,238,0.12);
+    }
+
+    .chat-subagent-tools.collapsed { display: none; }
+
+    .chat-subagent-tools .chat-tool {
+      font-size: 10px;
+      padding: 2px 8px;
+      background: rgba(34,211,238,0.04);
+      border-color: rgba(34,211,238,0.1);
+    }
+
+    .chat-subagent-tools .chat-tool-expanded { flex-basis: 100%; }
+
+    .chat-subagent-count {
+      font-size: 10px;
+      color: var(--text-muted);
+      font-weight: 400;
+    }
+
+    .chat-code {
+      font-family: "SF Mono", "Fira Code", monospace;
+      font-size: 12px;
+      background: rgba(0,0,0,0.3);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px 14px;
+      margin: 6px 0;
+      overflow-x: auto;
+      white-space: pre;
+      color: var(--text-dim);
+    }
+
+    .chat-divider {
+      border: none;
+      border-top: 1px solid var(--border);
+      margin: 20px 0;
+    }
+
+    /* ── Mode Toggle ─────────────────────── */
+    .terminal-header-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .mode-toggle {
+      display: flex;
+      background: rgba(232,226,218,0.04);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .mode-btn {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 500;
+      padding: 4px 12px;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .mode-btn:hover { color: var(--text-dim); }
+
+    .mode-btn.active {
+      background: rgba(167,139,250,0.12);
+      color: var(--purple);
+    }
+
+    /* ── PTY Chat Wrap ───────────────────── */
+    .pty-chat-wrap {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* ── Chat Input Bar ──────────────────── */
+    .chat-input-bar {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .chat-input-bar textarea {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      font-size: 13px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      outline: none;
+      resize: none;
+      max-height: 120px;
+      line-height: 1.5;
+    }
+
+    .chat-input-bar textarea:focus { border-color: rgba(167,139,250,0.4); }
+    .chat-input-bar textarea::placeholder { color: var(--text-muted); }
+    .chat-input-bar textarea:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .btn-send {
+      background: var(--purple-dim);
+      color: var(--purple);
+      border: 1px solid rgba(167,139,250,0.2);
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+
+    .btn-send:hover { background: rgba(167,139,250,0.18); }
+    .btn-send:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* highlight.js overrides to match theme */
+    .chat-code .hljs { background: transparent; padding: 0; }
+
+    .btn-resume {
+      background: var(--purple-dim);
+      color: var(--purple);
+      border: 1px solid rgba(167,139,250,0.2);
+      padding: 6px 14px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+
+    .btn-resume:hover { background: rgba(167,139,250,0.18); }
+
+    /* ── Search ──────────────────────────── */
+    .search-bar {
+      padding: 0 0 10px;
+    }
+
+    .search-bar input {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 12px;
+      padding: 8px 12px 8px 30px;
+      border-radius: 7px;
+      outline: none;
+      font-family: inherit;
+    }
+
+    .search-bar input:focus { border-color: rgba(167,139,250,0.3); }
+    .search-bar input::placeholder { color: var(--text-muted); }
+
+    .search-wrap {
+      position: relative;
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 12px;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    /* ── Modal ────────────────────────────── */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.6);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 200;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+    }
+
+    .modal-overlay.open { opacity: 1; pointer-events: all; }
+
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      width: 440px;
+    }
+
+    .modal h2 { font-size: 15px; font-weight: 600; margin-bottom: 16px; }
+
+    .modal label {
+      display: block;
+      font-size: 10px;
+      color: var(--text-dim);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .modal input {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: "SF Mono", "Fira Code", monospace;
+      font-size: 13px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      outline: none;
+    }
+
+    .modal input:focus { border-color: rgba(167,139,250,0.4); }
+
+    .modal-tab {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-size: 13px;
+      padding: 8px 16px;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: all 0.15s;
+    }
+    .modal-tab:hover { color: var(--text-dim); }
+    .modal-tab.active { color: var(--text); border-bottom-color: var(--purple); }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    .modal-actions button {
+      padding: 8px 18px;
+      border-radius: 7px;
+      font-size: 12px;
+      cursor: pointer;
+      border: 1px solid var(--border);
+    }
+
+    .btn-cancel { background: transparent; color: var(--text-dim); }
+    .btn-launch { background: var(--purple-dim); color: var(--purple); border-color: rgba(167,139,250,0.25); }
+    .btn-launch:hover { background: rgba(167,139,250,0.2); }
+
+    /* ── Notif bar ────────────────────────── */
+    .notif-bar {
+      background: var(--purple-dim);
+      border: 1px solid rgba(167,139,250,0.2);
+      border-radius: 8px;
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      font-size: 12px;
+      color: var(--purple);
+    }
+
+    .btn-enable {
+      background: rgba(167,139,250,0.15);
+      color: var(--purple);
+      border: 1px solid rgba(167,139,250,0.3);
+      padding: 4px 12px;
+      border-radius: 5px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    /* ── Empty State ──────────────────────── */
+    .empty-hint {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--text-muted);
+      font-size: 12px;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="logo">Claude Dashboard</div>
+      <span class="badge badge-count" id="count">0</span>
+      <span class="badge badge-alert" id="alert-badge" style="display:none"></span>
+    </div>
+    <div class="topbar-right">
+      <select id="max-age" class="btn-subtle" style="cursor:pointer;padding:6px 10px;font-size:12px;color:var(--text-dim);background:rgba(232,226,218,0.04);border:1px solid var(--border);border-radius:8px;outline:none;" onchange="window.api.setMaxAge(Number(this.value))">
+        <option value="1">Last 24h</option>
+        <option value="3">Last 3 days</option>
+        <option value="7">Last 7 days</option>
+        <option value="14">Last 14 days</option>
+        <option value="30">Last 30 days</option>
+      </select>
+      <button class="btn-subtle" onclick="window.api.reload()" title="Reload sessions" style="padding:5px 8px;line-height:1;display:flex;align-items:center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></button>
+      <button class="btn-subtle" onclick="toggleShortcutsHelp()" title="Keyboard shortcuts (?)" style="padding:5px 8px;line-height:1;display:flex;align-items:center;font-size:13px;">?</button>
+      <button class="btn-primary" onclick="openModal()">+ New Instance</button>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="monitor-panel" id="monitor">
+      <div id="notif-prompt"></div>
+      <div class="search-bar">
+        <div class="search-wrap">
+          <span class="search-icon">&#x1F50D;</span>
+          <input type="text" id="search-input" placeholder="Search sessions...  ⌘K" oninput="onSearch()">
+        </div>
+      </div>
+      <div id="interactive-section"></div>
+      <div id="waiting-section"></div>
+      <div id="active-section"></div>
+      <div id="inactive-section"></div>
+      <div id="dismissed-section"></div>
+      <div class="empty-hint" id="empty">
+        Watching for Claude Code sessions...<br>
+        Start Claude Code anywhere, or click "+ New Instance"
+      </div>
+    </div>
+    <div class="resize-handle" id="resize-handle"></div>
+    <div class="terminal-panel" id="terminal-panel">
+      <div class="terminal-empty">Select an interactive instance to view terminal</div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="modal">
+    <div class="modal" style="max-width:520px;">
+      <div style="display:flex;gap:0;margin-bottom:16px;border-bottom:1px solid var(--border);">
+        <button id="tab-dir" class="modal-tab active" onclick="switchModalTab('dir')">Open Directory</button>
+        <button id="tab-wt" class="modal-tab" onclick="switchModalTab('wt')">New Worktree</button>
+      </div>
+      <div id="modal-dir">
+        <label>Working Directory</label>
+        <div style="display:flex;gap:8px;">
+          <input type="text" id="cwd-input" placeholder="/path/to/your/project" style="flex:1;">
+          <button class="btn-subtle" onclick="browseFolder()" style="flex-shrink:0;padding:8px 12px;font-size:12px;">Browse</button>
+        </div>
+        <div id="drop-zone" style="border:2px dashed var(--border);border-radius:10px;padding:20px;text-align:center;color:var(--text-muted);font-size:12px;margin:10px 0;cursor:pointer;transition:all 0.15s;" onclick="browseFolder()">
+          Drop a folder here or click to browse
+        </div>
+        <div id="recent-dirs" style="margin:8px 0;max-height:200px;overflow-y:auto;"></div>
+        <div class="modal-actions">
+          <button class="btn-cancel" onclick="closeModal()">Cancel</button>
+          <button class="btn-launch" onclick="launchInstance()">Launch</button>
+        </div>
+      </div>
+      <div id="modal-wt" style="display:none;">
+        <label>Source Repository</label>
+        <div style="display:flex;gap:8px;">
+          <input type="text" id="wt-repo" placeholder="/path/to/repo" style="flex:1;">
+          <button class="btn-subtle" onclick="browseWorktreeRepo()" style="flex-shrink:0;padding:8px 12px;font-size:12px;">Browse</button>
+        </div>
+        <label style="margin-top:10px;">Branch Name</label>
+        <input type="text" id="wt-branch" placeholder="feature/my-branch">
+        <div id="wt-error" style="color:var(--red);font-size:11px;margin-top:6px;display:none;"></div>
+        <div class="modal-actions">
+          <button class="btn-cancel" onclick="closeModal()">Cancel</button>
+          <button class="btn-launch" onclick="launchWorktree()">Create & Launch</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xterm-addon-webgl@0.16.0/lib/xterm-addon-webgl.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js"></script>
+  <script>
+    // ── State ──────────────────────────────────
+    const monitored = new Map();      // JSONL-detected sessions
+    const interactiveSessions = new Map(); // PTY sessions: id → { term, fitAddon, ... }
+    let selectedPty = null;
+    let selectedExternal = null;
+    let searchQuery = "";
+    let ptyChatRefreshTimer = null;
+
+    // ── Sidebar resize ─────────────────────
+    {
+      const handle = document.getElementById("resize-handle");
+      const panel = document.getElementById("monitor");
+      let dragging = false;
+      handle.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        dragging = true;
+        handle.classList.add("active");
+        document.body.style.cursor = "col-resize";
+        document.body.style.userSelect = "none";
+      });
+      document.addEventListener("mousemove", (e) => {
+        if (!dragging) return;
+        const newWidth = Math.min(700, Math.max(260, e.clientX));
+        panel.style.width = newWidth + "px";
+      });
+      document.addEventListener("mouseup", () => {
+        if (!dragging) return;
+        dragging = false;
+        handle.classList.remove("active");
+        document.body.style.cursor = "";
+        document.body.style.userSelect = "";
+        // Refit all visible terminals
+        for (const [, s] of interactiveSessions) {
+          try { s.fitAddon.fit(); } catch {}
+        }
+      });
+    }
+
+    const ACTIVITY = {
+      reading: { icon: "📖", label: "Reading" },
+      writing: { icon: "✍️", label: "Writing" },
+      running: { icon: "⚡", label: "Running" },
+      thinking: { icon: "💭", label: "Thinking" },
+      waiting: { icon: "⏳", label: "Needs you" },
+      idle: { icon: "💤", label: "Idle" },
+      working: { icon: "⚙️", label: "Working" },
+      delegating: { icon: "🤖", label: "Delegating" },
+      browsing: { icon: "🌐", label: "Browsing" },
+    };
+
+    // ── IPC Connection ─────────────────────────
+    async function init() {
+      // Load sessions
+      const list = await window.api.list();
+      list.forEach(s => monitored.set(s.id, s));
+      render();
+
+      // Load interactive sessions
+      const ptyList = await window.api.ptyList();
+      ptyList.forEach(s => {
+        if (!interactiveSessions.has(s.id)) {
+          addInteractive(s.id, s.cwd, s.folderName, s);
+        }
+      });
+      render();
+      if (!selectedPty && interactiveSessions.size > 0) {
+        const first = [...interactiveSessions.values()].find(s => s.status === "running");
+        if (first) selectPty(first.id);
+      }
+
+      // Listen for broadcasts from main process
+      window.api.onMessage((msg) => {
+        switch (msg.type) {
+          case "sessions_cleared":
+            monitored.clear();
+            render();
+            break;
+          case "session_added":
+            monitored.set(msg.session.id, msg.session);
+            render();
+            break;
+          case "session_updated": {
+            const prev = monitored.get(msg.session.id);
+            monitored.set(msg.session.id, msg.session);
+            if (selectedExternal === msg.session.id) {
+              loadTranscript(msg.session.id);
+              updateChatStatusBar(msg.session);
+            }
+            if (prev && getSection(prev) === getSection(msg.session)) {
+              updateSessionCard(msg.session);
+            } else {
+              render();
+            }
+            break;
+          }
+          case "session_removed":
+            monitored.delete(msg.id);
+            render();
+            break;
+          case "needs_approval":
+            // Native notifications handled by main process
+            break;
+          case "pty_approval":
+            if (interactiveSessions.has(msg.id)) {
+              const s = interactiveSessions.get(msg.id);
+              s.waitingApproval = msg.waiting;
+              if (!updatePtyCardInPlace(s)) render();
+              updateCounts();
+              if (selectedPty === msg.id && s.chatMode) {
+                loadPtyTranscript(msg.id);
+                updatePtyChatStatusBar(s);
+              }
+            }
+            break;
+          case "pty_exited":
+            if (interactiveSessions.has(msg.id)) {
+              const s = interactiveSessions.get(msg.id);
+              s.status = "exited";
+              render();
+              if (selectedPty === msg.id && s.chatMode) {
+                updatePtyChatStatusBar(s);
+              }
+            }
+            break;
+          case "pty_status":
+            if (interactiveSessions.has(msg.id)) {
+              const s = interactiveSessions.get(msg.id);
+              s.activity = msg.activity;
+              s.lastMessage = msg.lastMessage;
+              s.lastTool = msg.lastTool;
+              s.waitingApproval = msg.waitingApproval;
+              s.approvalDetail = msg.approvalDetail;
+              s.gitBranch = msg.gitBranch;
+              s.model = msg.model;
+              s.subActivity = msg.subActivity || null;
+              s.subTool = msg.subTool || null;
+              if (!updatePtyCardInPlace(s)) render();
+              updateCounts();
+              if (selectedPty === msg.id && s.chatMode) {
+                loadPtyTranscript(msg.id);
+                updatePtyChatStatusBar(s);
+              }
+            }
+            break;
+          case "pty_removed":
+            removePtyCard(msg.id);
+            break;
+        }
+      });
+
+      // Fast path for PTY data — batch writes per animation frame
+      const ptyWriteBuffers = new Map();
+      function flushPtyWrites() {
+        for (const [id, buf] of ptyWriteBuffers) {
+          interactiveSessions.get(id)?.term.write(buf);
+        }
+        ptyWriteBuffers.clear();
+      }
+      window.api.onPtyData((id, data) => {
+        const had = ptyWriteBuffers.has(id);
+        ptyWriteBuffers.set(id, (ptyWriteBuffers.get(id) || "") + data);
+        if (!had && ptyWriteBuffers.size === 1) requestAnimationFrame(flushPtyWrites);
+      });
+
+      // Handle notification clicks — navigate to the right session
+      window.api.onNavigate((target) => {
+        if (target.type === "pty" && interactiveSessions.has(target.id)) {
+          selectPty(target.id);
+          renderSidebar();
+        } else if (target.type === "session") {
+          selectExternal(target.id);
+          renderSidebar();
+        }
+      });
+    }
+
+    function dismiss(id) { window.api.dismiss(id); }
+
+    // ── Interactive session management ─────────
+    function addInteractive(id, cwd, folderName, existing) {
+      const term = new Terminal({
+        fontSize: 13,
+        fontFamily: '"SF Mono", "Cascadia Code", "Fira Code", monospace',
+        theme: {
+          background: "#0b0a09", foreground: "#d4d1cc", cursor: "#a78bfa",
+          selectionBackground: "rgba(167,139,250,0.25)",
+          black: "#0b0a09", red: "#ef4444", green: "#22c55e",
+          yellow: "#f59e0b", blue: "#60a5fa", magenta: "#a78bfa",
+          cyan: "#22d3ee", white: "#d4d1cc",
+        },
+        cursorBlink: true,
+        scrollback: 10000,
+      });
+      const fitAddon = new FitAddon.FitAddon();
+      term.loadAddon(fitAddon);
+      term.onData(data => window.api.ptyInput(id, data));
+
+      // Map macOS keybindings to terminal escape sequences
+      term.attachCustomKeyEventHandler((ev) => {
+        // Block ALL event types for Shift+Enter to prevent xterm.js sending \r on keypress
+        if (ev.shiftKey && ev.key === "Enter") {
+          if (ev.type === "keydown") window.api.ptyInput(id, "\x1b[13;2u");
+          return false;
+        }
+        if (ev.type !== "keydown") return true;
+        const send = (seq) => { window.api.ptyInput(id, seq); return false; };
+        // Let Cmd+C (copy) and Cmd+V (paste) pass through to browser
+        if (ev.metaKey && ev.key === "c" && term.hasSelection()) return true;
+        if (ev.metaKey && ev.key === "v") return true;
+        // Cmd+Left/Right → beginning/end of line
+        if (ev.metaKey && ev.key === "ArrowLeft") return send("\x01");
+        if (ev.metaKey && ev.key === "ArrowRight") return send("\x05");
+        // Option+Left/Right → word backward/forward
+        if (ev.altKey && ev.key === "ArrowLeft") return send("\x1bb");
+        if (ev.altKey && ev.key === "ArrowRight") return send("\x1bf");
+        // Cmd+Backspace → delete to start of line
+        if (ev.metaKey && ev.key === "Backspace") return send("\x15");
+        // Option+Backspace → delete word backward
+        if (ev.altKey && ev.key === "Backspace") return send("\x17");
+        // Forward delete
+        if (ev.key === "Delete") return send("\x1b[3~");
+        return true;
+      });
+
+      interactiveSessions.set(id, {
+        id, cwd, folderName, term, fitAddon,
+        status: existing?.status || "running",
+        waitingApproval: existing?.waitingApproval || false,
+        activity: existing?.activity || "idle",
+        lastMessage: existing?.lastMessage || "",
+        lastTool: existing?.lastTool || null,
+        gitBranch: existing?.gitBranch || "",
+        model: existing?.model || "",
+        approvalDetail: existing?.approvalDetail || "",
+        attached: false, ro: null, chatMode: false,
+      });
+    }
+
+    function selectPty(id) {
+      if (selectedPty === id) return;
+      selectedPty = id;
+      selectedExternal = null;
+      if (ptyChatRefreshTimer) { clearInterval(ptyChatRefreshTimer); ptyChatRefreshTimer = null; }
+      const s = interactiveSessions.get(id);
+      if (!s) return;
+
+      // If switching from a previously attached terminal, detach it cleanly
+      for (const [otherId, other] of interactiveSessions) {
+        if (otherId !== id && other.attached) {
+          other.attached = false;
+          if (other.ro) other.ro.disconnect();
+        }
+      }
+
+      const panel = document.getElementById("terminal-panel");
+      panel.innerHTML = `
+        <div class="terminal-header">
+          <div class="terminal-header-left">
+            <strong>${esc(s.folderName)}</strong>
+            <span class="folder">${esc(s.cwd)}</span>
+          </div>
+          <div class="terminal-header-right">
+            <div class="mode-toggle">
+              <button class="mode-btn active" id="mode-terminal-${id}" onclick="switchPtyMode('${id}','terminal')">Terminal</button>
+              <button class="mode-btn" id="mode-chat-${id}" onclick="switchPtyMode('${id}','chat')">Chat</button>
+            </div>
+            <button class="btn-subtle" onmousedown="killPty('${id}')">Kill</button>
+          </div>
+        </div>
+        <div class="terminal-body" id="term-container"></div>
+        <div class="pty-chat-wrap" id="pty-chat-wrap" style="display:none;">
+          <div class="chat-view" id="pty-chat-view"></div>
+          <div id="pty-chat-status-bar"></div>
+          <div class="chat-input-bar">
+            <textarea id="pty-chat-textarea" placeholder="Send a message..." rows="1"></textarea>
+            <button class="btn-send" id="pty-chat-send" onclick="sendPtyChatMessage()">Send</button>
+          </div>
+        </div>
+      `;
+      const container = document.getElementById("term-container");
+
+      // Textarea keyboard handlers
+      const ta = document.getElementById("pty-chat-textarea");
+      if (ta) {
+        ta.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            sendPtyChatMessage();
+          }
+        });
+        ta.addEventListener("input", () => {
+          ta.style.height = "auto";
+          ta.style.height = Math.min(ta.scrollHeight, 120) + "px";
+        });
+      }
+
+      s.term.open(container);
+      // Try WebGL renderer for GPU acceleration
+      if (!s.webglLoaded && typeof WebglAddon !== "undefined") {
+        try {
+          const webgl = new WebglAddon.WebglAddon();
+          s.term.loadAddon(webgl);
+          s.webglLoaded = true;
+        } catch {}
+      }
+
+      if (!s.attached) {
+        s.attached = true;
+        requestAnimationFrame(async () => {
+          s.fitAddon.fit();
+          window.api.ptyResize(id, s.term.cols, s.term.rows);
+          const replay = await window.api.ptyReplay(id);
+          if (replay) s.term.write(replay);
+          if (!s.chatMode) s.term.focus();
+        });
+      } else {
+        requestAnimationFrame(() => {
+          s.fitAddon.fit();
+          window.api.ptyResize(id, s.term.cols, s.term.rows);
+          if (!s.chatMode) s.term.focus();
+        });
+      }
+
+      if (s.ro) s.ro.disconnect();
+      s.ro = new ResizeObserver(() => {
+        if (!s.chatMode) {
+          try {
+            s.fitAddon.fit();
+            window.api.ptyResize(id, s.term.cols, s.term.rows);
+          } catch {}
+        }
+      });
+      s.ro.observe(container);
+
+      // If previously in chat mode, switch back to it
+      if (s.chatMode) {
+        requestAnimationFrame(() => switchPtyMode(id, "chat"));
+      }
+
+      render();
+    }
+
+    function killPty(id) {
+      // Remove immediately from DOM + state, no render cycle
+      const s = interactiveSessions.get(id);
+      if (s) {
+        try { s.term.dispose(); } catch {}
+        if (s.ro) s.ro.disconnect();
+        interactiveSessions.delete(id);
+      }
+      const card = document.querySelector(`[data-pty-id="${id}"]`);
+      if (card) card.remove();
+      if (selectedPty === id) {
+        selectedPty = null;
+        document.getElementById("terminal-panel").innerHTML =
+          '<div class="terminal-empty">Select an interactive instance to view terminal</div>';
+      }
+      updateCounts();
+      window.api.ptyKill(id);
+    }
+
+    function removePtyCard(id) {
+      const s = interactiveSessions.get(id);
+      if (s) {
+        s.term.dispose();
+        if (s.ro) s.ro.disconnect();
+        interactiveSessions.delete(id);
+      }
+      if (selectedPty === id) {
+        selectedPty = null;
+        document.getElementById("terminal-panel").innerHTML =
+          '<div class="terminal-empty">Select an interactive instance to view terminal</div>';
+      }
+      render();
+    }
+
+    function approvePty(id) { window.api.ptyInput(id, "\r"); }
+    function denyPty(id) { window.api.ptyInput(id, "\x1b"); }
+
+    // ── PTY Chat Mode ─────────────────────────
+    function switchPtyMode(id, mode) {
+      const s = interactiveSessions.get(id);
+      if (!s) return;
+      s.chatMode = (mode === "chat");
+
+      const termContainer = document.getElementById("term-container");
+      const chatWrap = document.getElementById("pty-chat-wrap");
+      const btnTerminal = document.getElementById(`mode-terminal-${id}`);
+      const btnChat = document.getElementById(`mode-chat-${id}`);
+      if (!termContainer || !chatWrap) return;
+
+      if (mode === "chat") {
+        termContainer.style.display = "none";
+        chatWrap.style.display = "flex";
+        if (btnTerminal) btnTerminal.classList.remove("active");
+        if (btnChat) btnChat.classList.add("active");
+
+        loadPtyTranscript(id);
+        updatePtyChatStatusBar(s);
+        if (ptyChatRefreshTimer) clearInterval(ptyChatRefreshTimer);
+        ptyChatRefreshTimer = setInterval(() => {
+          if (selectedPty === id && s.chatMode) {
+            loadPtyTranscript(id);
+            updatePtyChatStatusBar(s);
+          } else {
+            clearInterval(ptyChatRefreshTimer);
+            ptyChatRefreshTimer = null;
+          }
+        }, 3000);
+
+        const ta = document.getElementById("pty-chat-textarea");
+        if (ta) ta.focus();
+      } else {
+        chatWrap.style.display = "none";
+        termContainer.style.display = "";
+        if (btnChat) btnChat.classList.remove("active");
+        if (btnTerminal) btnTerminal.classList.add("active");
+
+        if (ptyChatRefreshTimer) { clearInterval(ptyChatRefreshTimer); ptyChatRefreshTimer = null; }
+
+        requestAnimationFrame(() => {
+          s.fitAddon.fit();
+          window.api.ptyResize(id, s.term.cols, s.term.rows);
+          s.term.focus();
+        });
+      }
+    }
+
+    async function loadPtyTranscript(id) {
+      const messages = await window.api.ptyGetTranscript(id);
+      showPtyTranscript(id, messages);
+    }
+
+    function showPtyTranscript(id, messages) {
+      if (selectedPty !== id) return;
+      const s = interactiveSessions.get(id);
+      if (!s || !s.chatMode) return;
+      const chatView = document.getElementById("pty-chat-view");
+      if (!chatView) return;
+
+      if (messages.length === 0) {
+        chatView.innerHTML = '<div class="chat-loading">No messages yet</div>';
+        return;
+      }
+
+      chatView.innerHTML = renderMessages(messages);
+
+      // Approval card for interactive sessions with direct Allow/Deny
+      if (s.waitingApproval) {
+        const last = messages[messages.length - 1];
+        const pendingTool = last?.tools?.[last.tools.length - 1];
+        chatView.innerHTML += `
+          <div class="chat-msg" style="margin-top:12px;">
+            <div style="border:1px solid rgba(245,158,11,0.3); border-radius:10px; padding:14px 16px; background:rgba(245,158,11,0.04);">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+                <div style="width:8px;height:8px;border-radius:50%;background:var(--amber);box-shadow:0 0 6px var(--amber-glow);"></div>
+                <span style="font-size:12px;font-weight:600;color:var(--amber);">Waiting for approval</span>
+              </div>
+              ${pendingTool ? `
+                <div style="font-size:12px;color:var(--text-dim);margin-bottom:6px;">Claude wants to run:</div>
+                <code class="chat-tool-cmd">${esc(pendingTool.name)}${pendingTool.detail ? ": " + esc(pendingTool.detail) : ""}</code>
+              ` : `
+                <div style="font-size:12px;color:var(--text-dim);">${esc(s.approvalDetail || "Tool call pending")}</div>
+              `}
+              <div class="approval-row" style="margin-top:10px;">
+                <button class="btn-allow" onclick="approvePty('${id}')">Allow</button>
+                <button class="btn-deny-small" onclick="denyPty('${id}')">Deny</button>
+              </div>
+            </div>
+          </div>`;
+      }
+
+      const isFirstLoad = !chatView.dataset.loaded;
+      const isNearBottom = chatView.scrollHeight - chatView.scrollTop - chatView.clientHeight < 150;
+      if (isFirstLoad || isNearBottom) chatView.scrollTop = chatView.scrollHeight;
+      chatView.dataset.loaded = "1";
+    }
+
+    function sendPtyChatMessage() {
+      if (!selectedPty) return;
+      const ta = document.getElementById("pty-chat-textarea");
+      if (!ta) return;
+      const text = ta.value.trim();
+      if (!text) return;
+      window.api.ptyInput(selectedPty, text + "\r");
+      ta.value = "";
+      ta.style.height = "auto";
+      setTimeout(() => loadPtyTranscript(selectedPty), 500);
+    }
+
+    function updatePtyChatStatusBar(s) {
+      const bar = document.getElementById("pty-chat-status-bar");
+      if (!bar) return;
+
+      if (s.waitingApproval) {
+        bar.innerHTML = `
+          <div style="display:flex; align-items:center; gap:10px; padding:12px 16px; border-top:1px solid rgba(245,158,11,0.2); background:rgba(245,158,11,0.04);">
+            <div style="width:8px;height:8px;border-radius:50%;background:var(--amber);box-shadow:0 0 6px var(--amber-glow);flex-shrink:0;"></div>
+            <div style="flex:1;">
+              <div style="font-size:12px;color:var(--amber);font-weight:500;">Waiting for approval</div>
+              <div style="font-size:11px;color:var(--text-muted);font-family:'SF Mono',monospace;margin-top:2px;">${esc(s.approvalDetail || "")}</div>
+            </div>
+            <button class="btn-allow" onclick="approvePty('${s.id}')" style="padding:6px 16px;">Allow</button>
+            <button class="btn-deny-small" onclick="denyPty('${s.id}')" style="padding:6px 16px;">Deny</button>
+          </div>`;
+      } else if (s.activity === "idle" || s.status === "exited") {
+        bar.innerHTML = `
+          <div style="display:flex; align-items:center; gap:10px; padding:10px 16px; border-top:1px solid var(--border); background:var(--surface);">
+            <div style="font-size:12px;color:var(--text-muted);flex:1;">${s.status === "exited" ? "Session ended" : "Waiting for input"}</div>
+          </div>`;
+      } else {
+        const a = ACTIVITY[s.activity] || { icon: "\u2699\uFE0F", label: s.activity };
+        bar.innerHTML = `
+          <div style="display:flex; align-items:center; gap:10px; padding:10px 16px; border-top:1px solid var(--border); background:var(--surface);">
+            <span class="activity-pill pill-${s.activity || "idle"}">${a.icon} ${a.label}</span>
+            <div style="font-size:12px;color:var(--text-muted);flex:1;">${formatToolDisplay(s)}</div>
+          </div>`;
+      }
+
+      // Disable input when Claude is actively processing
+      const ta = document.getElementById("pty-chat-textarea");
+      const sendBtn = document.getElementById("pty-chat-send");
+      const isProcessing = s.status !== "exited" && s.activity !== "idle" && !s.waitingApproval;
+      if (ta) { ta.disabled = isProcessing; ta.placeholder = isProcessing ? "Claude is working..." : "Send a message..."; }
+      if (sendBtn) sendBtn.disabled = isProcessing;
+    }
+
+    // ── External session chat view ─────────────
+    let chatRefreshTimer = null;
+
+    function selectExternal(id) {
+      selectedPty = null;
+      selectedExternal = id;
+      const s = monitored.get(id);
+      if (!s) return;
+
+      const panel = document.getElementById("terminal-panel");
+      panel.innerHTML = `
+        <div class="terminal-header">
+          <div class="terminal-header-left">
+            <strong>${esc(s.folderName)}</strong>
+            <span class="folder">${esc(s.cwd)}</span>
+            ${s.gitBranch ? `<span class="folder">${esc(s.gitBranch)}</span>` : ""}
+          </div>
+          <button class="btn-resume" onclick="resumeInTerminal('${id}')">Resume in Terminal</button>
+        </div>
+        <div class="chat-view" id="chat-view">
+          <div class="chat-loading">Loading conversation...</div>
+        </div>
+        <div id="chat-status-bar"></div>
+      `;
+      updateChatStatusBar(s);
+
+      loadTranscript(id);
+
+      // Auto-refresh transcript every 3s while selected
+      if (chatRefreshTimer) clearInterval(chatRefreshTimer);
+      chatRefreshTimer = setInterval(() => {
+        if (selectedExternal === id) {
+          loadTranscript(id);
+        } else {
+          clearInterval(chatRefreshTimer);
+        }
+      }, 3000);
+
+      render();
+    }
+
+    function updateChatStatusBar(s) {
+      const bar = document.getElementById("chat-status-bar");
+      if (!bar) return;
+      if (s.waitingApproval) {
+        bar.innerHTML = `
+          <div style="display:flex; align-items:center; gap:10px; padding:12px 16px; border-top:1px solid rgba(245,158,11,0.2); background:rgba(245,158,11,0.04);">
+            <div style="width:8px;height:8px;border-radius:50%;background:var(--amber);box-shadow:0 0 6px var(--amber-glow);flex-shrink:0;"></div>
+            <div style="flex:1;">
+              <div style="font-size:12px;color:var(--amber);font-weight:500;">Waiting for approval</div>
+              <div style="font-size:11px;color:var(--text-muted);font-family:'SF Mono',monospace;margin-top:2px;">${esc(s.approvalDetail || "")}</div>
+            </div>
+            <button class="btn-resume" onclick="resumeInTerminal('${s.id}')">Resume to approve</button>
+          </div>`;
+      } else if (s.activity === "idle") {
+        bar.innerHTML = `
+          <div style="display:flex; align-items:center; gap:10px; padding:10px 16px; border-top:1px solid var(--border); background:var(--surface);">
+            <div style="font-size:12px;color:var(--text-muted);flex:1;">Session idle — waiting for input</div>
+            <button class="btn-resume" onclick="resumeInTerminal('${s.id}')">Resume in Terminal</button>
+          </div>`;
+      } else {
+        const a = ACTIVITY[s.activity] || { icon: "⚙️", label: s.activity };
+        bar.innerHTML = `
+          <div style="display:flex; align-items:center; gap:10px; padding:10px 16px; border-top:1px solid var(--border); background:var(--surface);">
+            <span class="activity-pill pill-${s.activity || 'idle'}">${a.icon} ${a.label}</span>
+            <div style="font-size:12px;color:var(--text-muted);flex:1;">${formatToolDisplay(s)}</div>
+          </div>`;
+      }
+    }
+
+    async function loadTranscript(id) {
+      const messages = await window.api.getTranscript(id);
+      showTranscript(id, messages);
+    }
+
+    async function resumeInTerminal(sessionId) {
+      try {
+        const result = await window.api.ptyResume({ sessionId });
+        addInteractive(result.id, result.cwd, result.folderName);
+        selectPty(result.id);
+        render();
+      } catch (err) {
+        console.error("Resume failed:", err);
+      }
+    }
+
+    function renderMessages(messages) {
+      return messages.map(m => {
+        if (m.role === "user") {
+          return `<div class="chat-msg chat-user">
+            <div class="chat-role chat-role-user">You</div>
+            <div class="chat-text">${formatText(m.text)}</div>
+          </div>`;
+        } else {
+          let toolsHtml = "";
+          if (m.tools && m.tools.length > 0) {
+            if (m.tools.length > 3) {
+              const collapseId = 'tc-' + Math.random().toString(36).slice(2, 8);
+              toolsHtml = `<div class="chat-tools-collapsible">
+                <div class="chat-tools-toggle" onclick="(function(e){
+                  var el = document.getElementById('${collapseId}');
+                  var chev = e.currentTarget.querySelector('.chat-tools-chevron');
+                  el.classList.toggle('collapsed');
+                  chev.classList.toggle('collapsed');
+                  e.currentTarget.querySelector('.chat-tools-label').textContent = el.classList.contains('collapsed') ? 'Used ${m.tools.length} tools' : 'Hide ${m.tools.length} tools';
+                })(event)">
+                  <span class="chat-tools-chevron collapsed">&#9660;</span>
+                  <span class="chat-tools-label">Used ${m.tools.length} tools</span>
+                </div>
+                <div class="chat-tools collapsed" id="${collapseId}">${m.tools.map(renderToolPill).join("")}</div>
+              </div>`;
+            } else {
+              toolsHtml = `<div class="chat-tools">${m.tools.map(renderToolPill).join("")}</div>`;
+            }
+          }
+          return `<div class="chat-msg chat-assistant">
+            <div class="chat-role chat-role-assistant">Claude</div>
+            ${toolsHtml}
+            ${m.text ? `<div class="chat-text">${formatText(m.text)}</div>` : ""}
+          </div>`;
+        }
+      }).join("");
+    }
+
+    function showTranscript(id, messages) {
+      if (selectedExternal !== id) return;
+      const chatView = document.getElementById("chat-view");
+      if (!chatView) return;
+
+      if (messages.length === 0) {
+        chatView.innerHTML = '<div class="chat-loading">No messages found</div>';
+        return;
+      }
+
+      chatView.innerHTML = renderMessages(messages);
+
+      // If session is waiting for approval, add an inline approval card
+      const session = monitored.get(id);
+      if (session && session.waitingApproval) {
+        const last = messages[messages.length - 1];
+        const pendingTool = last?.tools?.[last.tools.length - 1];
+        chatView.innerHTML += `
+          <div class="chat-msg" style="margin-top:12px;">
+            <div style="border:1px solid rgba(245,158,11,0.3); border-radius:10px; padding:14px 16px; background:rgba(245,158,11,0.04);">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+                <div style="width:8px;height:8px;border-radius:50%;background:var(--amber);box-shadow:0 0 6px var(--amber-glow);"></div>
+                <span style="font-size:12px;font-weight:600;color:var(--amber);">Waiting for approval</span>
+              </div>
+              ${pendingTool ? `
+                <div style="font-size:12px;color:var(--text-dim);margin-bottom:6px;">Claude wants to run:</div>
+                <code class="chat-tool-cmd">${esc(pendingTool.name)}${pendingTool.detail ? ': ' + esc(pendingTool.detail) : ''}</code>
+              ` : `
+                <div style="font-size:12px;color:var(--text-dim);">${esc(session.approvalDetail || "Tool call pending")}</div>
+              `}
+              <button class="btn-resume" style="width:100%;text-align:center;margin-top:10px;" onclick="resumeInTerminal('${id}')">Resume — Claude will re-run this</button>
+            </div>
+          </div>`;
+      }
+
+      // Auto-scroll on first load, or if user is near the bottom
+      const isFirstLoad = !chatView.dataset.loaded;
+      const isNearBottom = chatView.scrollHeight - chatView.scrollTop - chatView.clientHeight < 150;
+      if (isFirstLoad || isNearBottom) chatView.scrollTop = chatView.scrollHeight;
+      chatView.dataset.loaded = "1";
+    }
+
+    function renderToolPill(t) {
+      if (t.name === "Agent" && t.subtools && t.subtools.length > 0) {
+        const id = 'sa-' + Math.random().toString(36).slice(2, 8);
+        const subtoolsHtml = t.subtools.map(renderToolPill).join("");
+        return `<div class="chat-subagent">
+          <div class="chat-subagent-header" onclick="(function(e){
+            var tools = document.getElementById('${id}');
+            var chev = e.currentTarget.querySelector('.chat-subagent-chevron');
+            tools.classList.toggle('collapsed');
+            chev.classList.toggle('collapsed');
+          })(event)">
+            <span class="chat-subagent-chevron">&#9660;</span>
+            <span>Agent</span>
+            <span class="chat-subagent-count">${esc(t.detail)}</span>
+            <span class="chat-subagent-count">(${t.subtools.length} tool calls)</span>
+          </div>
+          <div class="chat-subagent-tools" id="${id}">${subtoolsHtml}</div>
+        </div>`;
+      }
+      if (t.name === "Edit" && t.old_string) {
+        return `<div class="chat-tool chat-tool-expanded">
+          <div class="chat-tool-header"><span class="chat-tool-name">Edit</span> <span class="chat-tool-file">${esc(t.detail)}</span></div>
+          <div class="chat-tool-diff">
+            <div class="diff-remove">${esc(t.old_string)}</div>
+            <div class="diff-add">${esc(t.new_string)}</div>
+          </div>
+        </div>`;
+      }
+      if ((t.name === "Read" || t.name === "Write") && t.file) {
+        return `<div class="chat-tool"><span class="chat-tool-name">${esc(t.name)}</span><span class="chat-tool-input">${esc(t.detail)}</span></div>`;
+      }
+      if (t.name === "Bash" && t.detail) {
+        return `<div class="chat-tool chat-tool-expanded">
+          <div class="chat-tool-header"><span class="chat-tool-name">Bash</span></div>
+          <code class="chat-tool-cmd">${esc(t.detail)}</code>
+        </div>`;
+      }
+      return `<div class="chat-tool"><span class="chat-tool-name">${esc(t.name)}</span><span class="chat-tool-input">${esc(t.detail || "")}</span></div>`;
+    }
+
+    function formatText(s) {
+      if (!s) return "";
+
+      // 1. Extract fenced code blocks with syntax highlighting
+      const codeBlocks = [];
+      let text = s.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) => {
+        const idx = codeBlocks.length;
+        let highlighted;
+        if (typeof hljs !== "undefined") {
+          try {
+            highlighted = lang
+              ? hljs.highlight(code.trim(), { language: lang, ignoreIllegals: true }).value
+              : hljs.highlightAuto(code.trim()).value;
+          } catch { highlighted = esc(code.trim()); }
+        } else {
+          highlighted = esc(code.trim());
+        }
+        const langLabel = lang ? `<div style="font-size:10px;color:var(--text-muted);margin-bottom:6px;text-transform:uppercase;letter-spacing:0.5px;">${esc(lang)}</div>` : "";
+        codeBlocks.push(`<div class="chat-code">${langLabel}${highlighted}</div>`);
+        return `\x00CB${idx}\x00`;
+      });
+
+      // 2. Extract inline code
+      const inlineCode = [];
+      text = text.replace(/`([^`]+)`/g, (_, code) => {
+        const idx = inlineCode.length;
+        inlineCode.push(`<code style="background:rgba(232,226,218,0.06);padding:1px 5px;border-radius:3px;font-size:12px;font-family:'SF Mono',monospace;">${esc(code)}</code>`);
+        return `\x00IC${idx}\x00`;
+      });
+
+      // 3. Escape HTML
+      text = esc(text);
+
+      // 4. Headers (must be at start of line)
+      text = text.replace(/^(#{1,3})\s+(.+)$/gm, (_, hashes, content) => {
+        const sizes = { 1: "18px", 2: "15px", 3: "13px" };
+        return `<div style="font-size:${sizes[hashes.length]};font-weight:600;color:var(--text);margin:12px 0 4px;">${content}</div>`;
+      });
+
+      // 5. Horizontal rules
+      text = text.replace(/^---+$/gm, '<hr class="chat-divider">');
+
+      // 6. Bold
+      text = text.replace(/\*\*([^*]+)\*\*/g, '<strong style="color:var(--text);font-weight:600;">$1</strong>');
+
+      // 7. Italic
+      text = text.replace(/(?<!\*)\*([^*]+)\*(?!\*)/g, '<em style="color:var(--text-dim);">$1</em>');
+
+      // 8. Links
+      text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" style="color:var(--blue);text-decoration:none;" target="_blank" rel="noopener">$1</a>');
+
+      // 9. Process lines for lists
+      const lines = text.split("\n");
+      const result = [];
+      let inUl = false, inOl = false;
+
+      for (const line of lines) {
+        const ulMatch = line.match(/^[\-\*]\s+(.+)/);
+        const olMatch = line.match(/^\d+\.\s+(.+)/);
+
+        if (ulMatch) {
+          if (inOl) { result.push("</ol>"); inOl = false; }
+          if (!inUl) { result.push('<ul style="margin:4px 0;padding-left:20px;list-style:disc;">'); inUl = true; }
+          result.push(`<li style="margin:2px 0;">${ulMatch[1]}</li>`);
+        } else if (olMatch) {
+          if (inUl) { result.push("</ul>"); inUl = false; }
+          if (!inOl) { result.push('<ol style="margin:4px 0;padding-left:20px;">'); inOl = true; }
+          result.push(`<li style="margin:2px 0;">${olMatch[1]}</li>`);
+        } else {
+          if (inUl) { result.push("</ul>"); inUl = false; }
+          if (inOl) { result.push("</ol>"); inOl = false; }
+          result.push(line);
+        }
+      }
+      if (inUl) result.push("</ul>");
+      if (inOl) result.push("</ol>");
+
+      text = result.join("\n");
+
+      // 10. Remaining newlines to <br>
+      text = text.replace(/\n/g, "<br>");
+
+      // 11. Restore placeholders
+      text = text.replace(/\x00CB(\d+)\x00/g, (_, i) => codeBlocks[i]);
+      text = text.replace(/\x00IC(\d+)\x00/g, (_, i) => inlineCode[i]);
+
+      return text;
+    }
+
+    // ── Notifications ──────────────────────────
+    function checkNotif() {
+      if (!("Notification" in window)) return;
+      if (Notification.permission === "default") {
+        document.getElementById("notif-prompt").innerHTML = `
+          <div class="notif-bar">
+            <span>Enable notifications for approval alerts</span>
+            <button class="btn-enable" onclick="requestNotif()">Enable</button>
+          </div>
+        `;
+      }
+    }
+
+    function requestNotif() {
+      Notification.requestPermission().then(() => {
+        document.getElementById("notif-prompt").innerHTML = "";
+      });
+    }
+
+    function notify(title, body) {
+      if (Notification.permission === "granted") new Notification(title, { body });
+    }
+
+    // ── Render ─────────────────────────────────
+    function timeAgo(ts) {
+      const s = Math.floor((Date.now() - ts) / 1000);
+      if (s < 60) return "now";
+      const m = Math.floor(s / 60);
+      if (m < 60) return `${m}m`;
+      const h = Math.floor(m / 60);
+      if (h < 24) return `${h}h`;
+      const d = Math.floor(h / 24);
+      if (d < 7) return `${d}d`;
+      const w = Math.floor(d / 7);
+      return `${w}w`;
+    }
+
+    function onSearch() {
+      searchQuery = (document.getElementById("search-input")?.value || "").toLowerCase().trim();
+      render();
+    }
+
+    function matchesSearch(s) {
+      if (!searchQuery) return true;
+      const q = searchQuery;
+      return (s.folderName || "").toLowerCase().includes(q)
+        || (s.cwd || "").toLowerCase().includes(q)
+        || (s.gitBranch || "").toLowerCase().includes(q)
+        || (s.lastMessage || "").toLowerCase().includes(q)
+        || (s.lastPrompt || "").toLowerCase().includes(q)
+        || (s.model || "").toLowerCase().includes(q)
+        || (s.approvalDetail || "").toLowerCase().includes(q)
+        || (s.lastTool?.name || "").toLowerCase().includes(q)
+        || (s.lastTool?.input || "").toLowerCase().includes(q);
+    }
+
+    // ── Collapsible sections ────────────────
+    const collapsedSections = new Set(JSON.parse(localStorage.getItem("collapsedSections") || "[]"));
+
+    function toggleSection(name) {
+      if (collapsedSections.has(name)) collapsedSections.delete(name);
+      else collapsedSections.add(name);
+      localStorage.setItem("collapsedSections", JSON.stringify([...collapsedSections]));
+      render();
+    }
+
+    function renderSection(name, label, cards, count) {
+      if (!cards.length) return "";
+      const collapsed = collapsedSections.has(name);
+      const chevronCls = collapsed ? "section-chevron collapsed" : "section-chevron";
+      return `<div class="section-label" onclick="toggleSection('${name}')">
+        <span class="${chevronCls}">&#9660;</span>
+        ${label}
+        <span style="font-weight:400;color:var(--text-muted);font-size:9px;">${count !== undefined ? count : cards.length}</span>
+      </div>
+      <div class="section-cards${collapsed ? " collapsed" : ""}">${cards.join("")}</div>`;
+    }
+
+    function render() {
+      // Interactive section
+      const iList = [...interactiveSessions.values()].filter(s =>
+        !searchQuery || matchesSearch(s)
+      );
+      document.getElementById("interactive-section").innerHTML =
+        renderSection("interactive", "Interactive", iList.map(renderInteractiveCard));
+
+      // Monitored sections
+      const waiting = [], active = [], inactive = [], dismissed = [];
+      for (const [, s] of monitored) {
+        if (!matchesSearch(s)) continue;
+        if (s.dismissed) dismissed.push(s);
+        else if (s.waitingApproval) waiting.push(s);
+        else if (s.status === "active") active.push(s);
+        else inactive.push(s);
+      }
+      const byRecent = (a, b) => b.lastUpdate - a.lastUpdate;
+      waiting.sort(byRecent);
+      active.sort(byRecent);
+      inactive.sort(byRecent);
+      dismissed.sort(byRecent);
+
+      document.getElementById("waiting-section").innerHTML =
+        renderSection("waiting", "Needs Attention", waiting.map(renderMonitorCard));
+      document.getElementById("active-section").innerHTML =
+        renderSection("active", "Active", active.map(renderMonitorCard));
+      document.getElementById("inactive-section").innerHTML =
+        renderSection("inactive", "Inactive", inactive.map(renderMonitorCard));
+      document.getElementById("dismissed-section").innerHTML =
+        renderSection("dismissed", "Dismissed", dismissed.map(renderDismissedCard));
+
+      // Counts
+      const total = (monitored.size - dismissed.length) + interactiveSessions.size;
+      const waitCount = waiting.length + iList.filter(s => s.waitingApproval).length;
+      document.getElementById("count").textContent = `${total} session${total !== 1 ? "s" : ""}`;
+      const ab = document.getElementById("alert-badge");
+      if (waitCount > 0) {
+        ab.style.display = "";
+        ab.textContent = `${waitCount} waiting`;
+      } else {
+        ab.style.display = "none";
+      }
+      document.getElementById("empty").style.display = total === 0 ? "" : "none";
+    }
+
+    function renderInteractiveCard(s) {
+      const sel = selectedPty === s.id ? " selected" : "";
+      const waitClass = s.waitingApproval ? " waiting" : "";
+      const exitClass = s.status === "exited" ? " inactive" : "";
+      const dotClass = s.waitingApproval ? "dot-waiting" : s.status === "exited" ? "dot-exited" : "dot-active";
+      const a = ACTIVITY[s.activity] || { icon: "⚙️", label: s.activity || "idle" };
+
+      let approvalHtml = "";
+      if (s.waitingApproval) {
+        approvalHtml = `
+          <div class="approval-row" data-role="approval">
+            <button class="btn-allow" onmousedown="event.stopPropagation(); approvePty('${s.id}')">Allow</button>
+            <button class="btn-deny-small" onmousedown="event.stopPropagation(); denyPty('${s.id}')">Deny</button>
+          </div>
+          <div class="approval-hint" data-role="approval-hint">${esc(s.approvalDetail || "")}</div>
+        `;
+      }
+
+      return `
+        <div class="card interactive${sel}${waitClass}${exitClass}" data-pty-id="${s.id}" onclick="selectPty('${s.id}')">
+          <button class="btn-dismiss" onmousedown="event.stopPropagation(); killPty('${s.id}')" title="Kill">×</button>
+          <div class="card-row-1">
+            <div class="card-identity">
+              <div class="status-dot ${dotClass}" data-role="dot"></div>
+              <span class="card-folder">${esc(s.folderName)}</span>
+              ${s.gitBranch ? `<span class="card-branch" data-role="branch">${esc(s.gitBranch)}</span>` : ""}
+              ${s.waitingApproval ? `<span class="badge badge-alert" data-role="wait-badge" style="font-size:9px;padding:1px 7px;">WAITING</span>` : ""}
+            </div>
+            <div class="card-meta">
+              ${s.model ? `<span data-role="model">${shortModel(s.model)}</span>` : ""}
+              <span class="card-type card-type-interactive">PTY</span>
+            </div>
+          </div>
+          <div class="card-row-2">
+            <span class="activity-pill pill-${s.activity || "idle"}" data-role="pill">${a.icon} ${a.label}</span>
+            <span class="card-tool" data-role="tool">${s.lastTool ? esc(s.lastTool.name) + "(" + esc(s.lastTool.input || "") + ")" : ""}</span>
+          </div>
+          <div class="card-message" data-role="msg">${s.lastMessage ? esc(s.lastMessage) : ""}</div>
+          ${approvalHtml}
+        </div>
+      `;
+    }
+
+    function updatePtyCardInPlace(s) {
+      const card = document.querySelector(`[data-pty-id="${s.id}"]`);
+      if (!card) return false;
+
+      const a = ACTIVITY[s.activity] || { icon: "⚙️", label: s.activity || "idle" };
+
+      // Activity pill
+      const pill = card.querySelector('[data-role="pill"]');
+      if (pill) {
+        pill.className = `activity-pill pill-${s.activity || "idle"}`;
+        pill.textContent = `${a.icon} ${a.label}`;
+      }
+
+      // Tool
+      const tool = card.querySelector('[data-role="tool"]');
+      if (tool) tool.textContent = formatToolDisplay(s);
+
+      // Message
+      const msg = card.querySelector('[data-role="msg"]');
+      if (msg) msg.textContent = s.lastMessage || "";
+
+      // Dot
+      const dot = card.querySelector('[data-role="dot"]');
+      if (dot) {
+        const dotClass = s.waitingApproval ? "dot-waiting" : s.status === "exited" ? "dot-exited" : "dot-active";
+        dot.className = `status-dot ${dotClass}`;
+      }
+
+      // Waiting state — toggle card class + badge + approval buttons
+      card.classList.toggle("waiting", !!s.waitingApproval);
+      const existingBadge = card.querySelector('[data-role="wait-badge"]');
+      const existingApproval = card.querySelector('[data-role="approval"]');
+      const existingHint = card.querySelector('[data-role="approval-hint"]');
+
+      if (s.waitingApproval) {
+        if (!existingBadge) {
+          const identity = card.querySelector('.card-identity');
+          if (identity) identity.insertAdjacentHTML('beforeend', `<span class="badge badge-alert" data-role="wait-badge" style="font-size:9px;padding:1px 7px;">WAITING</span>`);
+        }
+        if (!existingApproval) {
+          card.insertAdjacentHTML('beforeend', `
+            <div class="approval-row" data-role="approval">
+              <button class="btn-allow" onmousedown="event.stopPropagation(); approvePty('${s.id}')">Allow</button>
+              <button class="btn-deny-small" onmousedown="event.stopPropagation(); denyPty('${s.id}')">Deny</button>
+            </div>
+            <div class="approval-hint" data-role="approval-hint">${esc(s.approvalDetail || "")}</div>
+          `);
+        } else if (existingHint) {
+          existingHint.textContent = s.approvalDetail || "";
+        }
+      } else {
+        if (existingBadge) existingBadge.remove();
+        if (existingApproval) existingApproval.remove();
+        if (existingHint) existingHint.remove();
+      }
+
+      return true;
+    }
+
+    function renderMonitorCard(s) {
+      const dotClass = s.waitingApproval ? "dot-waiting" : s.status === "active" ? "dot-active" : "dot-inactive";
+      const selClass = selectedExternal === s.id ? " selected" : "";
+      const cardClass = (s.waitingApproval ? "waiting" : s.status === "inactive" ? "inactive" : "") + selClass;
+      const a = ACTIVITY[s.activity] || { icon: "⚙️", label: s.activity };
+
+      let approvalHtml = "";
+      if (s.waitingApproval) {
+        approvalHtml = `
+          <div data-role="approval" style="margin-top:6px;">
+            <div class="approval-hint" style="color:var(--amber); font-size:11px; margin-bottom:4px;" data-role="approval-hint">
+              ${esc(s.approvalDetail || "Waiting for input")}
+            </div>
+            <button class="btn-resume" style="width:100%; text-align:center;" onclick="event.stopPropagation(); resumeInTerminal('${s.id}')">
+              Resume to approve
+            </button>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="card interactive ${cardClass}" data-session-id="${s.id}" onclick="selectExternal('${s.id}')">
+          <button class="btn-dismiss" onclick="event.stopPropagation(); dismiss('${s.id}')" title="Dismiss">×</button>
+          <div class="card-row-1">
+            <div class="card-identity">
+              <div class="status-dot ${dotClass}" data-role="dot"></div>
+              <span class="card-folder">${esc(s.folderName)}</span>
+              ${s.gitBranch ? `<span class="card-branch" data-role="branch">${esc(s.gitBranch)}</span>` : ""}
+              ${s.waitingApproval ? `<span class="badge badge-alert" data-role="wait-badge" style="font-size:9px;padding:1px 7px;">WAITING</span>` : ""}
+            </div>
+            <div class="card-meta">
+              ${s.model ? `<span data-role="model">${shortModel(s.model)}</span>` : ""}
+              <span data-role="time">${timeAgo(s.lastUpdate)}</span>
+            </div>
+          </div>
+          ${s.lastPrompt ? `<div class="card-prompt" data-role="prompt">${esc(s.lastPrompt)}</div>` : ""}
+          <div class="card-row-2">
+            <span class="activity-pill pill-${s.activity || "idle"}" data-role="pill">${a.icon} ${a.label}</span>
+            <span class="card-tool" data-role="tool">${formatToolDisplay(s)}</span>
+          </div>
+          <div class="card-message" data-role="msg">${s.lastMessage ? esc(s.lastMessage) : ""}</div>
+          ${approvalHtml}
+        </div>
+      `;
+    }
+
+    function formatToolDisplay(s) {
+      const mainTool = s.lastTool ? esc(s.lastTool.name) + "(" + esc(s.lastTool.input || "") + ")" : "";
+      if (s.subActivity && s.subTool && (s.activity === "delegating" || s.lastTool?.name === "Agent")) {
+        const subA = ACTIVITY[s.subActivity] || { icon: "⚙️", label: s.subActivity };
+        return `${mainTool} → ${subA.icon} ${esc(s.subTool.name)}(${esc(s.subTool.input || "")})`;
+      }
+      return mainTool;
+    }
+
+    function getSection(s) {
+      if (s.dismissed) return "dismissed";
+      if (s.waitingApproval) return "waiting";
+      if (s.status === "active") return "active";
+      return "inactive";
+    }
+
+    function updateSessionCard(s) {
+      const card = document.querySelector(`[data-session-id="${s.id}"]`);
+      if (!card) { render(); return; }
+
+      const a = ACTIVITY[s.activity] || { icon: "⚙️", label: s.activity };
+
+      // Activity pill
+      const pill = card.querySelector('[data-role="pill"]');
+      if (pill) {
+        pill.className = `activity-pill pill-${s.activity || "idle"}`;
+        pill.textContent = `${a.icon} ${a.label}`;
+      }
+
+      // Tool
+      const tool = card.querySelector('[data-role="tool"]');
+      if (tool) tool.textContent = formatToolDisplay(s);
+
+      // Message
+      const msg = card.querySelector('[data-role="msg"]');
+      if (msg) msg.textContent = s.lastMessage || "";
+
+      // Dot
+      const dot = card.querySelector('[data-role="dot"]');
+      if (dot) {
+        const dotClass = s.waitingApproval ? "dot-waiting" : s.status === "active" ? "dot-active" : "dot-inactive";
+        dot.className = `status-dot ${dotClass}`;
+      }
+
+      // Prompt
+      const prompt = card.querySelector('[data-role="prompt"]');
+      if (prompt && s.lastPrompt) prompt.textContent = s.lastPrompt;
+
+      // Time
+      const time = card.querySelector('[data-role="time"]');
+      if (time) time.textContent = timeAgo(s.lastUpdate);
+
+      // Waiting state
+      card.classList.toggle("waiting", !!s.waitingApproval);
+      card.classList.toggle("inactive", s.status === "inactive" && !s.waitingApproval);
+      const existingBadge = card.querySelector('[data-role="wait-badge"]');
+      const existingApproval = card.querySelector('[data-role="approval"]');
+
+      if (s.waitingApproval) {
+        if (!existingBadge) {
+          const identity = card.querySelector('.card-identity');
+          if (identity) identity.insertAdjacentHTML('beforeend', `<span class="badge badge-alert" data-role="wait-badge" style="font-size:9px;padding:1px 7px;">WAITING</span>`);
+        }
+        if (!existingApproval) {
+          card.insertAdjacentHTML('beforeend', `
+            <div data-role="approval" style="margin-top:6px;">
+              <div class="approval-hint" style="color:var(--amber); font-size:11px; margin-bottom:4px;">${esc(s.approvalDetail || "Waiting for input")}</div>
+              <button class="btn-resume" style="width:100%; text-align:center;" onclick="event.stopPropagation(); resumeInTerminal('${s.id}')">Resume to approve</button>
+            </div>
+          `);
+        }
+      } else {
+        if (existingBadge) existingBadge.remove();
+        if (existingApproval) existingApproval.remove();
+      }
+
+      updateCounts();
+    }
+
+    function updateCounts() {
+      let dismissed = 0, waitCount = 0;
+      for (const [, s] of monitored) {
+        if (s.dismissed) dismissed++;
+        else if (s.waitingApproval) waitCount++;
+      }
+      const iList = [...interactiveSessions.values()];
+      waitCount += iList.filter(s => s.waitingApproval).length;
+      const total = (monitored.size - dismissed) + interactiveSessions.size;
+      document.getElementById("count").textContent = `${total} session${total !== 1 ? "s" : ""}`;
+      const ab = document.getElementById("alert-badge");
+      if (waitCount > 0) {
+        ab.style.display = "";
+        ab.textContent = `${waitCount} waiting`;
+      } else {
+        ab.style.display = "none";
+      }
+    }
+
+    function renderDismissedCard(s) {
+      return `
+        <div class="card inactive" style="cursor:pointer;" onclick="restoreSession('${s.id}')">
+          <div class="card-row-1">
+            <div class="card-identity">
+              <div class="status-dot dot-inactive"></div>
+              <span class="card-folder">${esc(s.folderName)}</span>
+              ${s.gitBranch ? `<span class="card-branch">${esc(s.gitBranch)}</span>` : ""}
+            </div>
+            <div class="card-meta">
+              <span style="color:var(--text-muted); font-size:10px; cursor:pointer;">Restore</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function restoreSession(id) { window.api.restore(id); }
+
+    function shortModel(m) {
+      if (m.includes("opus")) return "Opus";
+      if (m.includes("sonnet")) return "Sonnet";
+      if (m.includes("haiku")) return "Haiku";
+      return m.split("-").pop();
+    }
+
+    function esc(s) {
+      return (s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    // ── Modal ──────────────────────────────────
+    function openModal() {
+      document.getElementById("modal").classList.add("open");
+      const input = document.getElementById("cwd-input");
+      input.value = localStorage.getItem("lastCwd") || "";
+      setTimeout(() => input.focus(), 100);
+      // Populate recent dirs from monitored sessions + interactive sessions
+      const dirs = new Map();
+      for (const [, s] of monitored) {
+        if (s.cwd && !dirs.has(s.cwd)) dirs.set(s.cwd, s.folderName);
+      }
+      for (const [, s] of interactiveSessions) {
+        if (s.cwd && !dirs.has(s.cwd)) dirs.set(s.cwd, s.folderName);
+      }
+      // Add from localStorage history
+      try {
+        const hist = JSON.parse(localStorage.getItem("cwdHistory") || "[]");
+        for (const h of hist) { if (!dirs.has(h)) dirs.set(h, h.split("/").pop()); }
+      } catch {}
+      const recentEl = document.getElementById("recent-dirs");
+      const entries = [...dirs.entries()].slice(0, 8);
+      if (entries.length > 0) {
+        recentEl.innerHTML = `<div style="font-size:10px;color:var(--text-muted);margin-bottom:6px;text-transform:uppercase;letter-spacing:0.5px;">Recent projects</div>` +
+          entries.map(([cwd, name]) =>
+            `<div style="padding:6px 10px;font-size:12px;border-radius:6px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;transition:background 0.1s;" onmouseover="this.style.background='var(--surface-hover)'" onmouseout="this.style.background=''" onclick="document.getElementById('cwd-input').value='${esc(cwd)}';"><span style="color:var(--text);font-weight:500;">${esc(name)}</span><span style="color:var(--text-muted);font-size:10px;margin-left:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px;">${esc(cwd)}</span></div>`
+          ).join("");
+      } else {
+        recentEl.innerHTML = "";
+      }
+    }
+
+    async function browseFolder() {
+      const folder = await window.api.pickFolder();
+      if (folder) document.getElementById("cwd-input").value = folder;
+    }
+
+    async function browseWorktreeRepo() {
+      const folder = await window.api.pickFolder();
+      if (folder) document.getElementById("wt-repo").value = folder;
+    }
+
+    function switchModalTab(tab) {
+      document.getElementById("modal-dir").style.display = tab === "dir" ? "" : "none";
+      document.getElementById("modal-wt").style.display = tab === "wt" ? "" : "none";
+      document.getElementById("tab-dir").classList.toggle("active", tab === "dir");
+      document.getElementById("tab-wt").classList.toggle("active", tab === "wt");
+    }
+
+    async function launchWorktree() {
+      const repoPath = document.getElementById("wt-repo").value.trim();
+      const branchName = document.getElementById("wt-branch").value.trim();
+      const errEl = document.getElementById("wt-error");
+      errEl.style.display = "none";
+      if (!repoPath || !branchName) {
+        errEl.textContent = "Both fields are required";
+        errEl.style.display = "";
+        return;
+      }
+      try {
+        const result = await window.api.createWorktree({ repoPath, branchName });
+        closeModal();
+        const ptyResult = await window.api.ptyCreate({ cwd: result.path });
+        addInteractive(ptyResult.id, ptyResult.cwd, ptyResult.folderName);
+        selectPty(ptyResult.id);
+        render();
+      } catch (err) {
+        errEl.textContent = err.message || "Failed to create worktree";
+        errEl.style.display = "";
+      }
+    }
+
+    function closeModal() { document.getElementById("modal").classList.remove("open"); }
+
+    // Drag & drop on drop zone
+    {
+      const dropZone = document.getElementById("drop-zone");
+      document.addEventListener("dragover", (e) => e.preventDefault());
+      document.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropZone.style.borderColor = "var(--border)";
+        dropZone.style.background = "";
+      });
+      dropZone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        dropZone.style.borderColor = "var(--purple)";
+        dropZone.style.background = "var(--purple-dim)";
+      });
+      dropZone.addEventListener("dragleave", () => {
+        dropZone.style.borderColor = "var(--border)";
+        dropZone.style.background = "";
+      });
+      dropZone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.style.borderColor = "var(--border)";
+        dropZone.style.background = "";
+        const file = e.dataTransfer.files[0];
+        if (file && file.path) {
+          document.getElementById("cwd-input").value = file.path;
+        }
+      });
+    }
+
+    async function launchInstance() {
+      const cwd = document.getElementById("cwd-input").value.trim();
+      if (!cwd) return;
+      localStorage.setItem("lastCwd", cwd);
+      try {
+        const hist = JSON.parse(localStorage.getItem("cwdHistory") || "[]").filter(h => h !== cwd);
+        hist.unshift(cwd);
+        localStorage.setItem("cwdHistory", JSON.stringify(hist.slice(0, 20)));
+      } catch {}
+      closeModal();
+      try {
+        const result = await window.api.ptyCreate({ cwd });
+        addInteractive(result.id, result.cwd, result.folderName);
+        selectPty(result.id);
+        render();
+      } catch (err) {
+        console.error("Launch failed:", err);
+      }
+    }
+
+    // ── Keyboard Shortcuts ─────────────────────
+    function getAllSelectableItems() {
+      // Returns flat list of { type, id } for all visible sidebar items in order
+      const items = [];
+      for (const s of interactiveSessions.values()) items.push({ type: "pty", id: s.id });
+      for (const [, s] of monitored) {
+        if (!s.dismissed && matchesSearch(s)) items.push({ type: "session", id: s.id });
+      }
+      return items;
+    }
+
+    document.addEventListener("keydown", (e) => {
+      const modal = document.getElementById("modal");
+      const modalOpen = modal.classList.contains("open");
+
+      // Modal shortcuts
+      if (modalOpen) {
+        if (e.key === "Escape") { closeModal(); e.preventDefault(); return; }
+        if (e.key === "Enter") { launchInstance(); e.preventDefault(); return; }
+        return;
+      }
+
+      // Don't hijack when typing in search or chat input
+      const inSearch = document.activeElement === document.getElementById("search-input");
+      const inChatInput = document.activeElement === document.getElementById("pty-chat-textarea");
+      if (inSearch && !e.metaKey) {
+        if (e.key === "Escape") { document.getElementById("search-input").blur(); e.preventDefault(); }
+        return;
+      }
+      if (inChatInput && !e.metaKey) {
+        if (e.key === "Escape") { document.getElementById("pty-chat-textarea").blur(); e.preventDefault(); }
+        return;
+      }
+
+      // Cmd+N — new instance
+      if (e.metaKey && e.key === "n") { e.preventDefault(); openModal(); return; }
+
+      // Cmd+K — focus search
+      if (e.metaKey && e.key === "k") {
+        e.preventDefault();
+        document.getElementById("search-input").focus();
+        return;
+      }
+
+      // Cmd+W — kill current PTY
+      if (e.metaKey && e.key === "w") {
+        e.preventDefault();
+        if (selectedPty) killPty(selectedPty);
+        return;
+      }
+
+      // Cmd+1-9 — switch between sessions
+      if (e.metaKey && e.key >= "1" && e.key <= "9") {
+        e.preventDefault();
+        const items = getAllSelectableItems();
+        const idx = parseInt(e.key) - 1;
+        if (idx < items.length) {
+          const item = items[idx];
+          if (item.type === "pty") selectPty(item.id);
+          else selectExternal(item.id);
+          renderSidebar();
+        }
+        return;
+      }
+
+      // Cmd+[ / Cmd+] — prev/next session
+      if (e.metaKey && (e.key === "[" || e.key === "]")) {
+        e.preventDefault();
+        const items = getAllSelectableItems();
+        if (items.length === 0) return;
+        const currentId = selectedPty || selectedExternal;
+        let idx = items.findIndex(i => i.id === currentId);
+        if (e.key === "]") idx = idx < items.length - 1 ? idx + 1 : 0;
+        else idx = idx > 0 ? idx - 1 : items.length - 1;
+        const item = items[idx];
+        if (item.type === "pty") selectPty(item.id);
+        else selectExternal(item.id);
+        renderSidebar();
+        return;
+      }
+
+      // Cmd+Shift+M — toggle Terminal/Chat mode
+      if (e.metaKey && e.shiftKey && e.key === "M") {
+        e.preventDefault();
+        if (selectedPty) {
+          const s = interactiveSessions.get(selectedPty);
+          if (s) switchPtyMode(selectedPty, s.chatMode ? "terminal" : "chat");
+        }
+        return;
+      }
+
+      // ? — show shortcuts help
+      if (e.key === "?" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        toggleShortcutsHelp();
+        return;
+      }
+    });
+
+    function renderSidebar() { render(); }
+
+    let shortcutsVisible = false;
+    function toggleShortcutsHelp() {
+      shortcutsVisible = !shortcutsVisible;
+      let el = document.getElementById("shortcuts-help");
+      if (shortcutsVisible) {
+        if (!el) {
+          el = document.createElement("div");
+          el.id = "shortcuts-help";
+          el.style.cssText = "position:fixed;bottom:16px;right:16px;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px 20px;z-index:300;font-size:12px;min-width:240px;box-shadow:0 8px 32px rgba(0,0,0,0.4);";
+          el.innerHTML = `
+            <div style="font-weight:600;margin-bottom:12px;color:var(--text);font-size:14px;">Keyboard Shortcuts</div>
+            <div style="display:grid;grid-template-columns:auto 1fr;gap:8px 16px;color:var(--text-dim);font-size:13px;">
+              <kbd class="kbd" style="justify-self:end;">&#8984; N</kbd><span>New instance</span>
+              <kbd class="kbd" style="justify-self:end;">&#8984; K</kbd><span>Search</span>
+              <kbd class="kbd" style="justify-self:end;">&#8984; 1-9</kbd><span>Switch session</span>
+              <kbd class="kbd" style="justify-self:end;">&#8984; [</kbd><span>Previous session</span>
+              <kbd class="kbd" style="justify-self:end;">&#8984; ]</kbd><span>Next session</span>
+              <kbd class="kbd" style="justify-self:end;">&#8984; W</kbd><span>Kill current PTY</span>
+              <kbd class="kbd" style="justify-self:end;">&#8984; &#8679; M</kbd><span>Toggle Terminal / Chat</span>
+              <kbd class="kbd" style="justify-self:end;">Esc</kbd><span>Close modal / blur search</span>
+              <kbd class="kbd" style="justify-self:end;">?</kbd><span>Toggle this help</span>
+            </div>
+          `;
+          document.body.appendChild(el);
+        }
+        el.style.display = "";
+      } else if (el) {
+        el.style.display = "none";
+      }
+    }
+
+    // ── Init ───────────────────────────────────
+    init();
+    setInterval(render, 30000);
+  </script>
+</body>
+</html>

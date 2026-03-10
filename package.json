@@ -1,0 +1,21 @@
+{
+  "name": "claude-dashboard",
+  "productName": "Claude Dashboard",
+  "version": "1.0.0",
+  "description": "Monitor and manage multiple Claude Code instances",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "server": "node server.js",
+    "rebuild": "electron-rebuild",
+    "package": "electron-packager . 'Claude Dashboard' --platform=darwin --arch=arm64 --icon=icon.icns --overwrite --out=dist --asar=false"
+  },
+  "dependencies": {
+    "node-pty": "^1.2.0-beta.11"
+  },
+  "devDependencies": {
+    "@electron/packager": "^19.0.5",
+    "@electron/rebuild": "^3.7.2",
+    "electron": "^33.4.11"
+  }
+}
