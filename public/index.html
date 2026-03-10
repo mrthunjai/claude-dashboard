@@ -1651,12 +1651,12 @@
           </div>`;
       }
 
-      // Disable input when Claude is actively processing
+      // Keep input enabled — Claude Code supports queuing messages
       const ta = document.getElementById("pty-chat-textarea");
       const sendBtn = document.getElementById("pty-chat-send");
-      const isProcessing = s.status !== "exited" && s.activity !== "idle" && !s.waitingApproval;
-      if (ta) { ta.disabled = isProcessing; ta.placeholder = isProcessing ? "Claude is working..." : "Send a message..."; }
-      if (sendBtn) sendBtn.disabled = isProcessing;
+      const isExited = s.status === "exited";
+      if (ta) { ta.disabled = isExited; ta.placeholder = isExited ? "Session ended" : "Send a message..."; }
+      if (sendBtn) sendBtn.disabled = isExited;
     }
 
     // ── External session chat view ─────────────
