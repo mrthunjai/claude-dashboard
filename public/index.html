@@ -1921,9 +1921,16 @@
       const result = [];
       let inUl = false, inOl = false;
 
-      for (const line of lines) {
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
         const ulMatch = line.match(/^[\-\*]\s+(.+)/);
         const olMatch = line.match(/^\d+\.\s+(.+)/);
+
+        // Skip blank lines inside lists (peek ahead for next list item)
+        if ((inUl || inOl) && line.trim() === "") {
+          const next = lines.slice(i + 1).find(l => l.trim() !== "");
+          if (next && (next.match(/^[\-\*]\s+/) || next.match(/^\d+\.\s+/))) continue;
+        }
 
         if (ulMatch) {
           if (inOl) { result.push("</ol>"); inOl = false; }
