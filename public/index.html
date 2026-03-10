@@ -464,14 +464,12 @@
       gap: 6px;
       font-size: 11px;
       color: var(--text-muted);
-      padding: 8px 12px;
+      padding: 6px 24px;
       background: rgba(232,226,218,0.02);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      margin-bottom: 24px;
+      border-top: 1px solid var(--border);
     }
 
-    .chat-mode-hint svg { flex-shrink: 0; opacity: 0.5; }
+    .chat-mode-hint svg { flex-shrink: 0; opacity: 0.4; }
 
     .chat-loading {
       color: var(--text-muted);
@@ -1392,6 +1390,10 @@
         <div class="pty-chat-wrap" id="pty-chat-wrap" style="display:none;">
           <div class="chat-view" id="pty-chat-view"></div>
           <div id="pty-chat-status-bar"></div>
+          <div class="chat-mode-hint">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+            Chat mode reads from the session transcript. Switch to Terminal if anything looks off.
+          </div>
           <div class="chat-input-bar">
             <div class="chat-input-wrap">
               <textarea id="pty-chat-textarea" placeholder="Send a message..." rows="1"></textarea>
@@ -1568,11 +1570,7 @@
         return;
       }
 
-      const hint = `<div class="chat-mode-hint">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-        Chat mode reads from the session transcript. Switch to Terminal if anything looks off or for full interactivity.
-      </div>`;
-      chatView.innerHTML = renderMessages(messages).replace('<div class="chat-view-inner">', `<div class="chat-view-inner">${hint}`);
+      chatView.innerHTML = renderMessages(messages);
 
       // Approval card for interactive sessions with direct Allow/Deny
       if (s.waitingApproval) {
