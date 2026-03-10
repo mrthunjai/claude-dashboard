@@ -973,7 +973,7 @@ app.whenReady().then(() => {
     minWidth: 900,
     minHeight: 500,
     titleBarStyle: "hiddenInset",
-    trafficLightPosition: { x: 16, y: 16 },
+    trafficLightPosition: { x: 16, y: 14 },
     backgroundColor: "#09090b",
     icon: path.join(__dirname, "icon.icns"),
     webPreferences: {
