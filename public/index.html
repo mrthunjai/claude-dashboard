@@ -6,6 +6,12 @@
   <title>Claude Dashboard</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/github-dark-dimmed.min.css">
+  <link rel="stylesheet" href="css/themes.css">
+  <script>
+    // Apply saved theme before paint to prevent flash
+    const saved = localStorage.getItem("dashboard-theme") || "ember";
+    document.documentElement.setAttribute("data-theme", saved);
+  </script>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -13,35 +19,10 @@
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb {
-      background: rgba(232,226,218,0.08);
+      background: var(--scrollbar-thumb);
       border-radius: 3px;
     }
-    ::-webkit-scrollbar-thumb:hover { background: rgba(232,226,218,0.14); }
-
-    :root {
-      --bg: #0b0a09;
-      --surface: #141210;
-      --surface-hover: #1a1815;
-      --border: rgba(232,226,218,0.08);
-      --border-hover: rgba(232,226,218,0.14);
-      --text: #d4d1cc;
-      --text-dim: #a8a49e;
-      --text-muted: #5c5750;
-      --green: #22c55e;
-      --green-dim: rgba(34,197,94,0.1);
-      --green-glow: rgba(34,197,94,0.4);
-      --amber: #f59e0b;
-      --amber-dim: rgba(245,158,11,0.1);
-      --amber-glow: rgba(245,158,11,0.3);
-      --red: #ef4444;
-      --red-dim: rgba(239,68,68,0.1);
-      --purple: #a78bfa;
-      --purple-dim: rgba(167,139,250,0.1);
-      --blue: #60a5fa;
-      --blue-dim: rgba(96,165,250,0.1);
-      --cyan: #22d3ee;
-      --cyan-dim: rgba(34,211,238,0.1);
-    }
+    ::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-hover); }
 
     body {
       background: var(--bg);
@@ -61,7 +42,7 @@
       position: sticky;
       top: 0;
       z-index: 100;
-      background: rgba(11,10,9,0.9);
+      background: var(--topbar-bg);
       backdrop-filter: blur(16px);
       -webkit-app-region: drag;
     }
@@ -73,7 +54,7 @@
     .logo {
       font-size: 16px;
       font-weight: 700;
-      background: linear-gradient(135deg, #a78bfa, #60a5fa);
+      background: var(--logo-gradient);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
     }
@@ -85,7 +66,7 @@
       font-family: "SF Mono", "Fira Code", monospace;
     }
 
-    .badge-count { color: var(--text-muted); background: rgba(232,226,218,0.04); }
+    .badge-count { color: var(--text-muted); background: var(--tint-4); }
 
     .badge-alert {
       color: var(--amber);
@@ -101,7 +82,7 @@
     .topbar-right { display: flex; gap: 8px; }
 
     .btn-subtle {
-      background: rgba(232,226,218,0.04);
+      background: var(--tint-4);
       color: var(--text-dim);
       border: 1px solid var(--border);
       padding: 6px 14px;
@@ -111,12 +92,12 @@
       transition: all 0.15s;
     }
 
-    .btn-subtle:hover { background: rgba(232,226,218,0.08); color: var(--text); }
+    .btn-subtle:hover { background: var(--tint-8); color: var(--text); }
 
     .btn-primary {
       background: var(--purple-dim);
       color: var(--purple);
-      border: 1px solid rgba(167,139,250,0.2);
+      border: 1px solid var(--border-hover);
       padding: 6px 14px;
       border-radius: 7px;
       font-size: 12px;
@@ -124,7 +105,7 @@
       transition: all 0.15s;
     }
 
-    .btn-primary:hover { background: rgba(167,139,250,0.18); }
+    .btn-primary:hover { background: var(--surface-hover); }
 
     /* ── Main Layout ──────────────────────── */
     .main {
@@ -190,7 +171,7 @@
       font-size: 11px;
       font-family: "SF Mono", "Fira Code", monospace;
       color: var(--text-muted);
-      background: rgba(232,226,218,0.04);
+      background: var(--tint-4);
       border: 1px solid var(--border);
       padding: 2px 6px;
       border-radius: 4px;
@@ -222,8 +203,8 @@
 
     .card.interactive { cursor: pointer; }
     .card.interactive.selected {
-      border-color: rgba(167,139,250,0.35);
-      background: rgba(167,139,250,0.04);
+      border-color: var(--accent-35);
+      background: var(--accent-4);
     }
 
     @keyframes fadeIn {
@@ -257,7 +238,7 @@
       font-size: 10px;
       color: var(--text-muted);
       font-family: "SF Mono", "Fira Code", monospace;
-      background: rgba(232,226,218,0.04);
+      background: var(--tint-4);
       padding: 1px 6px;
       border-radius: 4px;
     }
@@ -292,9 +273,9 @@
     .pill-reading { background: var(--blue-dim); color: var(--blue); }
     .pill-writing { background: var(--green-dim); color: var(--green); }
     .pill-running { background: var(--purple-dim); color: var(--purple); }
-    .pill-thinking { background: rgba(232,226,218,0.05); color: var(--text-dim); }
+    .pill-thinking { background: var(--tint-5); color: var(--text-dim); }
     .pill-waiting { background: var(--amber-dim); color: var(--amber); }
-    .pill-idle { background: rgba(232,226,218,0.03); color: var(--text-muted); }
+    .pill-idle { background: var(--tint-3); color: var(--text-muted); }
     .pill-working { background: var(--purple-dim); color: var(--purple); }
     .pill-delegating { background: var(--cyan-dim); color: var(--cyan); }
     .pill-browsing { background: var(--blue-dim); color: var(--blue); }
@@ -335,7 +316,7 @@
       padding: 1px 5px;
       border-radius: 3px;
       color: var(--text-muted);
-      background: rgba(232,226,218,0.04);
+      background: var(--tint-4);
     }
 
     .card-type-interactive {
@@ -468,7 +449,7 @@
       font-size: 11px;
       color: var(--text-muted);
       padding: 6px 24px;
-      background: rgba(232,226,218,0.02);
+      background: var(--tint-2);
       border-top: 1px solid var(--border);
     }
 
@@ -508,7 +489,7 @@
     }
 
     .chat-avatar-user {
-      background: rgba(167,139,250,0.15);
+      background: var(--accent-15);
       color: var(--purple);
     }
 
@@ -528,9 +509,9 @@
     }
 
     .chat-user .chat-text {
-      background: rgba(167,139,250,0.05);
+      background: var(--accent-5);
       color: var(--text);
-      border: 1px solid rgba(167,139,250,0.1);
+      border: 1px solid var(--accent-10);
       border-radius: 12px;
       padding: 14px 18px;
     }
@@ -558,13 +539,13 @@
       cursor: pointer;
       padding: 5px 12px;
       border-radius: 8px;
-      background: rgba(232,226,218,0.03);
+      background: var(--tint-3);
       border: 1px solid var(--border);
       user-select: none;
       transition: all 0.15s;
     }
 
-    .chat-tools-toggle:hover { background: rgba(232,226,218,0.06); color: var(--text); }
+    .chat-tools-toggle:hover { background: var(--tint-6); color: var(--text); }
 
     .chat-tools-chevron {
       font-size: 8px;
@@ -583,14 +564,14 @@
       font-size: 11px;
       font-family: "SF Mono", "Fira Code", monospace;
       color: var(--text-muted);
-      background: rgba(232,226,218,0.03);
+      background: var(--tint-3);
       border: 1px solid var(--border);
       padding: 4px 10px;
       border-radius: 7px;
       transition: background 0.15s;
     }
 
-    .chat-tool:hover { background: rgba(232,226,218,0.06); }
+    .chat-tool:hover { background: var(--tint-6); }
 
     .chat-tool-name {
       color: var(--purple);
@@ -722,7 +703,7 @@
       font-size: 12.5px;
       line-height: 1.6;
       background: rgba(0,0,0,0.35);
-      border: 1px solid rgba(232,226,218,0.06);
+      border: 1px solid var(--tint-6);
       border-radius: 10px;
       padding: 14px 16px;
       margin: 10px 0;
@@ -763,7 +744,7 @@
 
     .mode-toggle {
       display: flex;
-      background: rgba(232,226,218,0.04);
+      background: var(--tint-4);
       border: 1px solid var(--border);
       border-radius: 7px;
       padding: 2px;
@@ -785,7 +766,7 @@
     .mode-btn:hover { color: var(--text-dim); }
 
     .mode-btn.active {
-      background: rgba(167,139,250,0.12);
+      background: var(--purple-dim);
       color: var(--purple);
     }
 
@@ -818,8 +799,8 @@
     }
 
     .chat-input-wrap:focus-within {
-      border-color: rgba(167,139,250,0.35);
-      box-shadow: 0 0 0 3px rgba(167,139,250,0.06);
+      border-color: var(--accent-35);
+      box-shadow: 0 0 0 3px var(--accent-6);
     }
 
     .chat-input-bar textarea {
@@ -843,7 +824,7 @@
 
     .btn-send {
       background: var(--purple);
-      color: #0b0a09;
+      color: var(--bg);
       border: none;
       width: 30px;
       height: 30px;
@@ -860,7 +841,7 @@
       bottom: 6px;
     }
 
-    .btn-send:hover { background: #b69dfc; transform: scale(1.05); }
+    .btn-send:hover { background: var(--text-dim); transform: scale(1.05); }
     .btn-send:active { transform: scale(0.95); }
     .btn-send:disabled { opacity: 0.3; cursor: not-allowed; transform: none; }
 
@@ -870,7 +851,7 @@
     .btn-resume {
       background: var(--purple-dim);
       color: var(--purple);
-      border: 1px solid rgba(167,139,250,0.2);
+      border: 1px solid var(--border-hover);
       padding: 6px 14px;
       border-radius: 7px;
       font-size: 12px;
@@ -880,7 +861,7 @@
       white-space: nowrap;
     }
 
-    .btn-resume:hover { background: rgba(167,139,250,0.18); }
+    .btn-resume:hover { background: var(--surface-hover); }
 
     /* ── Search ──────────────────────────── */
     .search-bar {
@@ -899,7 +880,7 @@
       font-family: inherit;
     }
 
-    .search-bar input:focus { border-color: rgba(167,139,250,0.3); }
+    .search-bar input:focus { border-color: var(--accent-30); }
     .search-bar input::placeholder { color: var(--text-muted); }
 
     .search-wrap {
@@ -964,7 +945,7 @@
       outline: none;
     }
 
-    .modal input:focus { border-color: rgba(167,139,250,0.4); }
+    .modal input:focus { border-color: var(--accent-40); }
 
     .modal-tab {
       background: none;
@@ -995,13 +976,13 @@
     }
 
     .btn-cancel { background: transparent; color: var(--text-dim); }
-    .btn-launch { background: var(--purple-dim); color: var(--purple); border-color: rgba(167,139,250,0.25); }
-    .btn-launch:hover { background: rgba(167,139,250,0.2); }
+    .btn-launch { background: var(--purple-dim); color: var(--purple); border-color: var(--border-hover); }
+    .btn-launch:hover { background: var(--surface-hover); }
 
     /* ── Notif bar ────────────────────────── */
     .notif-bar {
       background: var(--purple-dim);
-      border: 1px solid rgba(167,139,250,0.2);
+      border: 1px solid var(--accent-20);
       border-radius: 8px;
       padding: 8px 14px;
       display: flex;
@@ -1013,9 +994,9 @@
     }
 
     .btn-enable {
-      background: rgba(167,139,250,0.15);
+      background: var(--accent-15);
       color: var(--purple);
-      border: 1px solid rgba(167,139,250,0.3);
+      border: 1px solid var(--accent-30);
       padding: 4px 12px;
       border-radius: 5px;
       font-size: 11px;
@@ -1041,7 +1022,12 @@
       <span class="badge badge-alert" id="alert-badge" style="display:none"></span>
     </div>
     <div class="topbar-right">
-      <select id="max-age" class="btn-subtle" style="cursor:pointer;padding:6px 10px;font-size:12px;color:var(--text-dim);background:rgba(232,226,218,0.04);border:1px solid var(--border);border-radius:8px;outline:none;" onchange="window.api.setMaxAge(Number(this.value))">
+      <select id="theme-select" class="btn-subtle" style="cursor:pointer;padding:6px 10px;font-size:12px;color:var(--text-dim);background:var(--tint-4);border:1px solid var(--border);border-radius:8px;outline:none;" onchange="switchTheme(this.value)">
+        <option value="ember">Ember</option>
+        <option value="phantom">Phantom</option>
+        <option value="nightowl">Night Owl</option>
+      </select>
+      <select id="max-age" class="btn-subtle" style="cursor:pointer;padding:6px 10px;font-size:12px;color:var(--text-dim);background:var(--tint-4);border:1px solid var(--border);border-radius:8px;outline:none;" onchange="window.api.setMaxAge(Number(this.value))">
         <option value="1">Last 24h</option>
         <option value="3">Last 3 days</option>
         <option value="7">Last 7 days</option>
@@ -1122,6 +1108,35 @@
   <script src="https://cdn.jsdelivr.net/npm/xterm-addon-webgl@0.16.0/lib/xterm-addon-webgl.min.js"></script>
   <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js"></script>
   <script>
+    // ── Theme ──────────────────────────────────
+    function getTermTheme() {
+      const s = getComputedStyle(document.documentElement);
+      const v = (n) => s.getPropertyValue(n).trim();
+      return {
+        background: v("--term-bg"), foreground: v("--term-fg"), cursor: v("--term-cursor"),
+        selectionBackground: v("--term-selection"),
+        black: v("--term-black"), red: v("--term-red"), green: v("--term-green"),
+        yellow: v("--term-yellow"), blue: v("--term-blue"), magenta: v("--term-magenta"),
+        cyan: v("--term-cyan"), white: v("--term-white"),
+      };
+    }
+
+    function switchTheme(name) {
+      document.documentElement.setAttribute("data-theme", name);
+      localStorage.setItem("dashboard-theme", name);
+      // Update all existing terminal themes
+      const theme = getTermTheme();
+      for (const [, s] of interactiveSessions) {
+        s.term.options.theme = theme;
+      }
+    }
+
+    // Restore saved theme on dropdown
+    {
+      const sel = document.getElementById("theme-select");
+      if (sel) sel.value = localStorage.getItem("dashboard-theme") || "ember";
+    }
+
     // ── State ──────────────────────────────────
     const monitored = new Map();      // JSONL-detected sessions
     const interactiveSessions = new Map(); // PTY sessions: id → { term, fitAddon, ... }
@@ -1305,13 +1320,7 @@
       const term = new Terminal({
         fontSize: 13,
         fontFamily: '"SF Mono", "Cascadia Code", "Fira Code", monospace',
-        theme: {
-          background: "#0b0a09", foreground: "#d4d1cc", cursor: "#a78bfa",
-          selectionBackground: "rgba(167,139,250,0.25)",
-          black: "#0b0a09", red: "#ef4444", green: "#22c55e",
-          yellow: "#f59e0b", blue: "#60a5fa", magenta: "#a78bfa",
-          cyan: "#22d3ee", white: "#d4d1cc",
-        },
+        theme: getTermTheme(),
         cursorBlink: true,
         scrollback: 10000,
       });
@@ -1906,7 +1915,7 @@
       const inlineCode = [];
       text = text.replace(/`([^`]+)`/g, (_, code) => {
         const idx = inlineCode.length;
-        inlineCode.push(`<code style="background:rgba(232,226,218,0.06);padding:1px 5px;border-radius:3px;font-size:12px;font-family:'SF Mono',monospace;">${esc(code)}</code>`);
+        inlineCode.push(`<code style="background:var(--tint-6);padding:1px 5px;border-radius:3px;font-size:12px;font-family:'SF Mono',monospace;">${esc(code)}</code>`);
         return `\x00IC${idx}\x00`;
       });
 
