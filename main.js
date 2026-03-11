@@ -287,7 +287,7 @@ function parseLines(session, lines, { notify = true } = {}) {
   if (notify && session.waitingApproval && !prevWaiting) {
     broadcast({ type: "needs_approval", sessionId: session.id, detail: session.approvalDetail, folder: session.folderName });
     if (Notification.isSupported()) {
-      const n = new Notification({ title: `${session.folderName || "Session"} needs approval`, body: session.approvalDetail || "Waiting for approval", silent: true });
+      const n = new Notification({ title: "Claude Dashboard", body: `✻ ${session.folderName || "Session"}\nClaude is waiting for your input`, silent: true });
       n.on("click", () => {
         if (win && !win.isDestroyed()) {
           win.show();
@@ -606,7 +606,7 @@ function checkPtyApproval(instance) {
       waitingApproval: true, approvalDetail: instance.approvalDetail || (instance.lastTool ? `${instance.lastTool.name}(${instance.lastTool.input || ""})` : ""),
       gitBranch: instance.gitBranch, model: instance.model });
     if (Notification.isSupported()) {
-      const n = new Notification({ title: `${instance.folderName || "Session"} needs approval`, body: instance.approvalDetail || "Waiting for approval", silent: true });
+      const n = new Notification({ title: "Claude Dashboard", body: `✻ ${instance.folderName || "Session"}\nClaude is waiting for your input`, silent: true });
       n.on("click", () => {
         if (win && !win.isDestroyed()) {
           win.show();
@@ -701,7 +701,7 @@ function watchInteractiveJsonl(instance) {
       });
 
       if (becameWaiting && Notification.isSupported()) {
-        const n = new Notification({ title: `${instance.folderName || "Session"} needs approval`, body: tmp.approvalDetail || "Waiting for approval", silent: true });
+        const n = new Notification({ title: "Claude Dashboard", body: `✻ ${instance.folderName || "Session"}\nClaude is waiting for your input`, silent: true });
         n.on("click", () => {
           if (win && !win.isDestroyed()) {
             win.show();
