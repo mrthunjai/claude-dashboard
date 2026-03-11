@@ -1442,14 +1442,22 @@
           s.fitAddon.fit();
           window.api.ptyResize(id, s.term.cols, s.term.rows);
           const replay = await window.api.ptyReplay(id);
-          if (replay) s.term.write(replay);
+          if (replay) {
+            s.term.write(replay, () => {
+              s.term.scrollToBottom();
+            });
+          }
           if (!s.chatMode) s.term.focus();
         });
       } else {
         requestAnimationFrame(() => {
           s.fitAddon.fit();
           window.api.ptyResize(id, s.term.cols, s.term.rows);
-          if (!s.chatMode) s.term.focus();
+          // Double rAF to ensure xterm finishes layout after re-open
+          requestAnimationFrame(() => {
+            s.term.scrollToBottom();
+            if (!s.chatMode) s.term.focus();
+          });
         });
       }
 
