@@ -438,7 +438,28 @@
       flex: 1;
       padding: 4px;
       overflow: hidden;
+      position: relative;
     }
+    .term-loading {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: var(--bg);
+      color: var(--text-dim);
+      font-size: 13px;
+      z-index: 5;
+    }
+    .term-loading-spinner {
+      width: 14px; height: 14px;
+      border: 2px solid var(--border);
+      border-top-color: var(--purple);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
 
     /* xterm */
     .xterm { padding: 4px; height: 100%; }
@@ -1076,6 +1097,8 @@
     <div class="terminal-panel" id="terminal-panel">
       <div class="terminal-empty">Select an interactive instance to view terminal</div>
     </div>
+    <!-- Hidden holder keeps terminal DOM alive when not visible -->
+    <div id="term-holder" style="position:absolute;left:-9999px;width:0;height:0;overflow:hidden;"></div>
   </div>
 
   <div class="modal-overlay" id="modal">
@@ -1427,12 +1450,14 @@
       const s = interactiveSessions.get(id);
       if (!s) return;
 
-      // If switching from a previously attached terminal, detach it cleanly
+      // Stash any visible terminal into the hidden holder before wiping the panel
+      const holder = document.getElementById("term-holder");
       for (const [otherId, other] of interactiveSessions) {
-        if (otherId !== id && other.attached) {
-          other.attached = false;
-          if (other.ro) other.ro.disconnect();
+        if (otherId !== id && other.attached && other.term.element) {
+          const wrap = other.term.element.closest(".terminal-body") || other.term.element.parentElement;
+          if (wrap) holder.appendChild(wrap);
         }
+        if (otherId !== id && other.ro) other.ro.disconnect();
       }
 
       const panel = document.getElementById("terminal-panel");
@@ -1450,7 +1475,7 @@
             <button class="btn-subtle" onmousedown="killPty('${id}')">Kill</button>
           </div>
         </div>
-        <div class="terminal-body" id="term-container"></div>
+        <div class="terminal-body" id="term-container"><div class="term-loading" id="term-loading"><span class="term-loading-spinner"></span> Starting session...</div></div>
         <div class="pty-chat-wrap" id="pty-chat-wrap" style="display:none;">
           <div class="chat-view" id="pty-chat-view"></div>
           <div id="pty-chat-status-bar"></div>
@@ -1485,38 +1510,44 @@
         });
       }
 
-      s.term.open(container);
-      // Try WebGL renderer for GPU acceleration
-      if (!s.webglLoaded && typeof WebglAddon !== "undefined") {
-        try {
-          const webgl = new WebglAddon.WebglAddon();
-          s.term.loadAddon(webgl);
-          s.webglLoaded = true;
-        } catch {}
-      }
-
       if (!s.attached) {
         s.attached = true;
+        s.term.open(container);
+        // Try WebGL renderer for GPU acceleration
+        if (!s.webglLoaded && typeof WebglAddon !== "undefined") {
+          try {
+            const webgl = new WebglAddon.WebglAddon();
+            s.term.loadAddon(webgl);
+            s.webglLoaded = true;
+          } catch {}
+        }
         requestAnimationFrame(async () => {
           s.fitAddon.fit();
           window.api.ptyResize(id, s.term.cols, s.term.rows);
           const replay = await window.api.ptyReplay(id);
+          const loading = document.getElementById("term-loading");
           if (replay) {
             s.term.write(replay, () => {
               s.term.scrollToBottom();
+              if (loading) loading.remove();
             });
+          } else {
+            if (loading) loading.remove();
           }
           if (!s.chatMode) s.term.focus();
         });
       } else {
+        // Move stashed terminal element back from holder
+        const stashed = s.term.element?.closest(".terminal-body");
+        if (stashed) {
+          container.replaceWith(stashed);
+        }
+        const loading = document.getElementById("term-loading");
+        if (loading) loading.remove();
         requestAnimationFrame(() => {
           s.fitAddon.fit();
-          window.api.ptyResize(id, s.term.cols, s.term.rows);
-          // Double rAF to ensure xterm finishes layout after re-open
-          requestAnimationFrame(() => {
-            s.term.scrollToBottom();
-            if (!s.chatMode) s.term.focus();
-          });
+          s.term.scrollToBottom();
+          if (!s.chatMode) s.term.focus();
         });
       }
 
@@ -1529,7 +1560,8 @@
           } catch {}
         }
       });
-      s.ro.observe(container);
+      const termBody = s.term.element?.closest(".terminal-body") || container;
+      s.ro.observe(termBody);
 
       // If previously in chat mode, switch back to it
       if (s.chatMode) {
@@ -1734,6 +1766,16 @@
       selectedExternal = id;
       const s = monitored.get(id);
       if (!s) return;
+
+      // Stash any visible terminal into holder before wiping panel
+      const holder = document.getElementById("term-holder");
+      for (const [, other] of interactiveSessions) {
+        if (other.attached && other.term.element) {
+          const wrap = other.term.element.closest(".terminal-body");
+          if (wrap) holder.appendChild(wrap);
+        }
+        if (other.ro) other.ro.disconnect();
+      }
 
       const panel = document.getElementById("terminal-panel");
       panel.innerHTML = `
@@ -2588,6 +2630,13 @@
         return;
       }
 
+      // Close shortcuts help on Escape
+      if (e.key === "Escape" && shortcutsVisible) {
+        toggleShortcutsHelp();
+        e.preventDefault();
+        return;
+      }
+
       // Don't hijack when typing in search or chat input
       const inSearch = document.activeElement === document.getElementById("search-input");
       const inChatInput = document.activeElement === document.getElementById("pty-chat-textarea");
@@ -2668,6 +2717,13 @@
     function renderSidebar() { render(); }
 
     let shortcutsVisible = false;
+    document.addEventListener("mousedown", (e) => {
+      if (!shortcutsVisible) return;
+      const el = document.getElementById("shortcuts-help");
+      if (el && !el.contains(e.target) && !e.target.closest('[title="Keyboard shortcuts (?)"]')) {
+        toggleShortcutsHelp();
+      }
+    });
     function toggleShortcutsHelp() {
       shortcutsVisible = !shortcutsVisible;
       let el = document.getElementById("shortcuts-help");
