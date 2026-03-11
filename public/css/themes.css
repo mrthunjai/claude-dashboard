@@ -40,6 +40,7 @@
   --accent-30: rgba(167,139,250,0.3);
   --accent-35: rgba(167,139,250,0.35);
   --accent-40: rgba(167,139,250,0.4);
+  --accent-60: rgba(167,139,250,0.6);
   --scrollbar-thumb: rgba(232,226,218,0.08);
   --scrollbar-hover: rgba(232,226,218,0.14);
   --term-bg: #0b0a09;
@@ -98,6 +99,7 @@
   --accent-30: rgba(173,149,184,0.3);
   --accent-35: rgba(173,149,184,0.35);
   --accent-40: rgba(173,149,184,0.4);
+  --accent-60: rgba(173,149,184,0.6);
   --scrollbar-thumb: rgba(197,200,198,0.1);
   --scrollbar-hover: rgba(197,200,198,0.18);
   --term-bg: #2e3138;
@@ -156,6 +158,7 @@
   --accent-30: rgba(199,146,234,0.3);
   --accent-35: rgba(199,146,234,0.35);
   --accent-40: rgba(199,146,234,0.4);
+  --accent-60: rgba(199,146,234,0.6);
   --scrollbar-thumb: rgba(90,150,200,0.12);
   --scrollbar-hover: rgba(90,150,200,0.25);
   --term-bg: #011627;
@@ -170,4 +173,63 @@
   --term-magenta: #c792ea;
   --term-cyan: #7fdbca;
   --term-white: #d6deeb;
+}
+
+/* ── Theme: GitHub Dark ────────────── */
+[data-theme="github-dark"] {
+  --bg: #0d1117;
+  --surface: #161b22;
+  --surface-hover: #1c2129;
+  --border: rgba(139,148,158,0.12);
+  --border-hover: rgba(139,148,158,0.2);
+  --text: #e6edf3;
+  --text-dim: #8b949e;
+  --text-muted: #484f58;
+  --green: #3fb950;
+  --green-dim: rgba(63,185,80,0.12);
+  --green-glow: rgba(63,185,80,0.4);
+  --amber: #d29922;
+  --amber-dim: rgba(210,153,34,0.12);
+  --amber-glow: rgba(210,153,34,0.3);
+  --red: #f85149;
+  --red-dim: rgba(248,81,73,0.12);
+  --purple: #bc8cff;
+  --purple-dim: rgba(188,140,255,0.12);
+  --blue: #58a6ff;
+  --blue-dim: rgba(88,166,255,0.12);
+  --cyan: #56d4dd;
+  --cyan-dim: rgba(86,212,221,0.12);
+  --topbar-bg: rgba(13,17,23,0.92);
+  --logo-gradient: linear-gradient(135deg, #58a6ff, #bc8cff);
+  --tint-2: rgba(139,148,158,0.02);
+  --tint-3: rgba(139,148,158,0.03);
+  --tint-4: rgba(139,148,158,0.04);
+  --tint-5: rgba(139,148,158,0.05);
+  --tint-6: rgba(139,148,158,0.06);
+  --tint-8: rgba(139,148,158,0.08);
+  --accent-5: rgba(88,166,255,0.05);
+  --accent-4: rgba(88,166,255,0.04);
+  --accent-6: rgba(88,166,255,0.06);
+  --accent-10: rgba(88,166,255,0.1);
+  --accent-15: rgba(88,166,255,0.15);
+  --accent-20: rgba(88,166,255,0.2);
+  --accent-25: rgba(88,166,255,0.25);
+  --accent-30: rgba(88,166,255,0.3);
+  --accent-35: rgba(88,166,255,0.35);
+  --accent-40: rgba(88,166,255,0.4);
+  --accent-60: rgba(88,166,255,0.6);
+  --scrollbar-thumb: rgba(139,148,158,0.12);
+  --scrollbar-hover: rgba(139,148,158,0.25);
+  --term-bg: #0d1117;
+  --term-fg: #e6edf3;
+  --term-cursor: #58a6ff;
+  --term-selection: rgba(88,166,255,0.25);
+  --term-black: #484f58;
+  --term-red: #ff7b72;
+  --term-green: #3fb950;
+  --term-yellow: #d29922;
+  --term-blue: #58a6ff;
+  --term-magenta: #bc8cff;
+  --term-cyan: #56d4dd;
+  --term-white: #f0f6fc;
 }

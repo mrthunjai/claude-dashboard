@@ -203,8 +203,8 @@
 
     .card.interactive { cursor: pointer; }
     .card.interactive.selected {
-      border-color: var(--accent-35);
-      background: var(--accent-4);
+      border-color: var(--accent-60);
+      background: var(--accent-6);
     }
 
     @keyframes fadeIn {
@@ -1038,6 +1038,7 @@
         <option value="ember">Ember</option>
         <option value="phantom">Phantom</option>
         <option value="nightowl">Night Owl</option>
+        <option value="github-dark">GitHub Dark</option>
       </select>
       <select id="max-age" class="btn-subtle" style="cursor:pointer;padding:6px 10px;font-size:12px;color:var(--text-dim);background:var(--tint-4);border:1px solid var(--border);border-radius:8px;outline:none;" onchange="window.api.setMaxAge(Number(this.value))">
         <option value="1">Last 24h</option>
