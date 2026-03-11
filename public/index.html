@@ -289,6 +289,18 @@
       white-space: nowrap;
     }
 
+    .card-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.3;
+    }
+
+
     .card-prompt {
       font-size: 11px;
       color: var(--text-dim);
@@ -1236,6 +1248,41 @@
             monitored.delete(msg.id);
             render();
             break;
+          case "session_title": {
+            const s = monitored.get(msg.sessionId);
+            if (s) {
+              s.title = msg.title;
+              const card = document.querySelector(`[data-session-id="${msg.sessionId}"]`);
+              if (card) {
+                const existing = card.querySelector('[data-role="title"]') || card.querySelector('[data-role="prompt"]');
+                if (existing) {
+                  existing.className = "card-title";
+                  existing.setAttribute("data-role", "title");
+                  existing.textContent = msg.title;
+                } else {
+                  const row1 = card.querySelector('.card-row-1');
+                  if (row1) row1.insertAdjacentHTML('afterend', `<div class="card-title" data-role="title">${esc(msg.title)}</div>`);
+                }
+              }
+            }
+            break;
+          }
+          case "pty_title":
+            if (interactiveSessions.has(msg.id)) {
+              const s = interactiveSessions.get(msg.id);
+              s.title = msg.title;
+              const card = document.querySelector(`[data-pty-id="${msg.id}"]`);
+              if (card) {
+                const existing = card.querySelector('[data-role="title"]');
+                if (existing) {
+                  existing.textContent = msg.title;
+                } else {
+                  const row1 = card.querySelector('.card-row-1');
+                  if (row1) row1.insertAdjacentHTML('afterend', `<div class="card-title" data-role="title">${esc(msg.title)}</div>`);
+                }
+              }
+            }
+            break;
           case "needs_approval":
             // Native notifications handled by main process
             break;
@@ -1315,6 +1362,7 @@
 
     function dismiss(id) { window.api.dismiss(id); }
 
+
     // ── Interactive session management ─────────
     function addInteractive(id, cwd, folderName, existing) {
       const term = new Terminal({
@@ -1365,6 +1413,7 @@
         gitBranch: existing?.gitBranch || "",
         model: existing?.model || "",
         approvalDetail: existing?.approvalDetail || "",
+        title: existing?.title || "",
         attached: false, ro: null, chatMode: false,
       });
     }
@@ -1753,8 +1802,10 @@
 
     async function resumeInTerminal(sessionId) {
       try {
+        // Carry over data from monitored session before it gets removed
+        const existing = monitored.get(sessionId);
         const result = await window.api.ptyResume({ sessionId });
-        addInteractive(result.id, result.cwd, result.folderName);
+        addInteractive(result.id, result.cwd, result.folderName, existing);
         selectPty(result.id);
         render();
       } catch (err) {
@@ -2033,6 +2084,7 @@
       return (s.folderName || "").toLowerCase().includes(q)
         || (s.cwd || "").toLowerCase().includes(q)
         || (s.gitBranch || "").toLowerCase().includes(q)
+        || (s.title || "").toLowerCase().includes(q)
         || (s.lastMessage || "").toLowerCase().includes(q)
         || (s.lastPrompt || "").toLowerCase().includes(q)
         || (s.model || "").toLowerCase().includes(q)
@@ -2142,6 +2194,7 @@
               <span class="card-type card-type-interactive">PTY</span>
             </div>
           </div>
+          ${s.title ? `<div class="card-title" data-role="title">${esc(s.title)}</div>` : ""}
           <div class="card-row-2">
             <span class="activity-pill pill-${s.activity || "idle"}" data-role="pill">${a.icon} ${a.label}</span>
             <span class="card-tool" data-role="tool">${s.lastTool ? esc(s.lastTool.name) + "(" + esc(s.lastTool.input || "") + ")" : ""}</span>
@@ -2246,7 +2299,11 @@
               <span data-role="time">${timeAgo(s.lastUpdate)}</span>
             </div>
           </div>
-          ${s.lastPrompt ? `<div class="card-prompt" data-role="prompt">${esc(s.lastPrompt)}</div>` : ""}
+          ${s.title
+            ? `<div class="card-title" data-role="title">${esc(s.title)}</div>`
+            : s.lastPrompt
+              ? `<div class="card-prompt" data-role="prompt">${esc(s.lastPrompt)}</div>`
+              : ""}
           <div class="card-row-2">
             <span class="activity-pill pill-${s.activity || "idle"}" data-role="pill">${a.icon} ${a.label}</span>
             <span class="card-tool" data-role="tool">${formatToolDisplay(s)}</span>

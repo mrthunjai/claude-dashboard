@@ -2,13 +2,124 @@ const { app, BrowserWindow, ipcMain, Notification, dialog } = require("electron"
 const fs = require("fs");
 const path = require("path");
 const pty = require("node-pty");
-const { execSync } = require("child_process");
+const { execSync, spawn } = require("child_process");
 const crypto = require("crypto");
 
 app.setName("Claude Dashboard");
 
 let win;
 const CLAUDE_HOME = path.join(process.env.HOME, ".claude", "projects");
+const TITLE_GEN_CWD = "/tmp/claude-dashboard-titles";
+
+// ── Title generation ─────────────────────────────────────────
+let titleCache = {};  // in-memory cache: sessionId → title
+let titleQueue = [];
+let titleGenerating = false;
+
+try { fs.mkdirSync(TITLE_GEN_CWD, { recursive: true }); } catch {}
+
+function generateTitle(sessionId, filePath, force = false) {
+  return new Promise((resolve, reject) => {
+    if (!force && titleCache[sessionId]) return resolve(titleCache[sessionId]);
+    if (!filePath || !fs.existsSync(filePath)) return reject(new Error("No file"));
+
+    // Extract last 5 user messages for context
+    const userMessages = [];
+    try {
+      const content = fs.readFileSync(filePath, "utf-8");
+      const lines = content.split("\n");
+      for (const line of lines) {
+        try {
+          const entry = JSON.parse(line);
+          if (entry.message?.role === "user" && entry.message?.content) {
+            const text = typeof entry.message.content === "string"
+              ? entry.message.content
+              : Array.isArray(entry.message.content)
+                ? entry.message.content.filter(b => b.type === "text").map(b => b.text).join(" ")
+                : "";
+            const clean = text.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+            if (clean.length > 10
+              && !clean.startsWith("[Request interrupted")
+              && !clean.startsWith("/")
+              && !clean.startsWith("Caveat:")
+              && !clean.includes("DO NOT respond to these messages")) {
+              userMessages.push(clean.slice(0, 200));
+            }
+          }
+        } catch {}
+      }
+    } catch {}
+
+    const lastMessages = userMessages.slice(-5);
+    if (lastMessages.length === 0) return reject(new Error("No user messages found"));
+
+    const context = lastMessages.map((m, i) => `${i + 1}. ${m}`).join("\n");
+    const prompt = `Generate a short title (5-10 words) summarizing this coding session. Return ONLY the title, nothing else. No quotes, no punctuation at the end.\n\nUser messages:\n${context}`;
+
+    const proc = spawn(CLAUDE_PATH, ["--model", "haiku", "-p", prompt], {
+      env: CLEAN_ENV,
+      cwd: TITLE_GEN_CWD,
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: 30000,
+    });
+
+    let stdout = "", stderr = "";
+    proc.stdout.on("data", (d) => { stdout += d; });
+    proc.stderr.on("data", (d) => { stderr += d; });
+    proc.on("close", (code) => {
+      const raw = stdout.trim();
+      if (!raw) return reject(new Error(stderr.trim() || `Exit code ${code}`));
+      const title = raw.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "").replace(/^["']|["']$/g, "").trim().slice(0, 80);
+      if (!title) return reject(new Error("Empty title"));
+      titleCache[sessionId] = title;
+      // Write custom-title entry to the JSONL so Claude Code picks it up too
+      try {
+        const entry = JSON.stringify({ type: "custom-title", customTitle: title, sessionId });
+        fs.appendFileSync(filePath, "\n" + entry);
+      } catch {}
+      resolve(title);
+    });
+    proc.on("error", (err) => reject(err));
+  });
+}
+
+function enqueueTitleGeneration(sessionId, filePath, force = false) {
+  if (!force && titleCache[sessionId]) return;
+  if (titleQueue.some(q => q.sessionId === sessionId)) return;
+  titleQueue.push({ sessionId, filePath, force });
+  processNextTitle();
+}
+
+function processNextTitle() {
+  if (titleGenerating || titleQueue.length === 0) return;
+  titleGenerating = true;
+  const { sessionId, filePath, force } = titleQueue.shift();
+
+  if (!force && titleCache[sessionId]) {
+    titleGenerating = false;
+    processNextTitle();
+    return;
+  }
+
+  generateTitle(sessionId, filePath, force)
+    .then((title) => {
+      // Broadcast to renderer — check if it's a monitored or interactive session
+      const inst = [...interactive.values()].find(i => i.sessionUuid === sessionId);
+      if (inst) {
+        inst.title = title;
+        broadcast({ type: "pty_title", id: inst.id, title });
+      } else {
+        const session = sessions.get(sessionId);
+        if (session) session.title = title;
+        broadcast({ type: "session_title", sessionId, title });
+      }
+    })
+    .catch(() => {})
+    .finally(() => {
+      titleGenerating = false;
+      setTimeout(processNextTitle, 1000);
+    });
+}
 
 // ── Broadcast to renderer ────────────────────────────────────
 function broadcast(msg) {
@@ -52,6 +163,7 @@ function scanForSessions() {
   if (!fs.existsSync(CLAUDE_HOME)) return;
   try {
     const projectDirs = fs.readdirSync(CLAUDE_HOME).filter((d) => {
+      if (d.includes("claude-dashboard-titles")) return false;
       const full = path.join(CLAUDE_HOME, d);
       return fs.statSync(full).isDirectory();
     });
@@ -118,6 +230,15 @@ function scanForSessions() {
     }
   } catch (err) {
     console.error("Scan error:", err.message);
+  }
+
+  // Batch-queue title generation sorted by most recent first
+  const oneDayAgo = Date.now() - 24 * 60 * 60 * 1000;
+  const needsTitles = [...sessions.values()]
+    .filter(s => !titleCache[s.id] && !s.title && s.lastUpdate > oneDayAgo)
+    .sort((a, b) => b.lastUpdate - a.lastUpdate);
+  for (const s of needsTitles) {
+    enqueueTitleGeneration(s.id, s.filePath);
   }
 }
 
@@ -187,6 +308,10 @@ function createSession(sessionId, filePath, projectKey, stat) {
     fileSize: stat.size, watcher: null,
   };
   parseTranscript(session);
+  // Title: load from cache (generation queued in batch after scan)
+  if (titleCache[sessionId]) {
+    session.title = titleCache[sessionId];
+  }
   return session;
 }
 
@@ -198,6 +323,7 @@ function watchSession(session) {
         session.fileSize = stat.size;
         session.lastUpdate = stat.mtimeMs;
         if (session.status === "inactive") session.status = "active";
+        const prevActivity = session.activity;
         parseTranscriptTail(session);
         broadcast({ type: "session_updated", session: serializeSession(session) });
       }
@@ -209,6 +335,19 @@ function parseTranscript(session) {
   try {
     const content = fs.readFileSync(session.filePath, "utf-8");
     const lines = content.trim().split("\n");
+    // Find last custom-title in file (could be far from end if set mid-conversation)
+    const lastTitleIdx = content.lastIndexOf('"custom-title"');
+    if (lastTitleIdx >= 0) {
+      const lineStart = content.lastIndexOf("\n", lastTitleIdx) + 1;
+      const lineEnd = content.indexOf("\n", lastTitleIdx);
+      try {
+        const entry = JSON.parse(content.slice(lineStart, lineEnd > 0 ? lineEnd : undefined));
+        if (entry.customTitle) {
+          session.title = entry.customTitle;
+          titleCache[session.id] = entry.customTitle;
+        }
+      } catch {}
+    }
     parseLines(session, lines.slice(-80));
   } catch {}
 }
@@ -237,6 +376,10 @@ function parseLines(session, lines, { notify = true } = {}) {
       if (entry.gitBranch) session.gitBranch = entry.gitBranch;
       if (entry.message?.model) session.model = entry.message.model;
       if (entry.type === "last-prompt" && entry.lastPrompt) session.lastPrompt = entry.lastPrompt.slice(0, 200);
+      if (entry.type === "custom-title" && entry.customTitle) {
+        session.title = entry.customTitle;
+        titleCache[session.id] = entry.customTitle;
+      }
 
       if (entry.message?.role === "assistant" && entry.message?.content) {
         session.waitingApproval = false;
@@ -393,6 +536,7 @@ function serializeSession(s) {
     activity: s.activity, lastMessage: s.lastMessage, lastTool: s.lastTool,
     waitingApproval: s.waitingApproval, approvalDetail: s.approvalDetail,
     gitBranch: s.gitBranch, model: s.model, lastPrompt: s.lastPrompt || "",
+    title: s.title || titleCache[s.id] || "",
     startedAt: s.startedAt, lastUpdate: s.lastUpdate, dismissed: s.dismissed || false,
     subActivity: s.subActivity || null, subTool: s.subTool || null,
   };
@@ -693,6 +837,7 @@ function watchInteractiveJsonl(instance) {
 
       const becameWaiting = tmp.waitingApproval && !instance.waitingApproval;
 
+      const prevActivity = instance.activity;
       Object.assign(instance, {
         activity: tmp.activity, lastMessage: tmp.lastMessage, lastTool: tmp.lastTool,
         waitingApproval: tmp.waitingApproval, approvalDetail: tmp.approvalDetail,
@@ -700,6 +845,14 @@ function watchInteractiveJsonl(instance) {
         subActivity, subTool,
       });
 
+      // Title generation: first time + idle debounce
+      if (!instance.titleRequested && !titleCache[instance.sessionUuid]) {
+        const meta = getSessionMeta(jsonlPath);
+        if (meta.firstPrompt && meta.firstPrompt.length >= 10) {
+          instance.titleRequested = true;
+          enqueueTitleGeneration(instance.sessionUuid, jsonlPath);
+        }
+      }
       if (becameWaiting && Notification.isSupported()) {
         const n = new Notification({ title: "Claude Dashboard", body: `✻ ${instance.folderName || "Session"}\nClaude is waiting for your input`, silent: true });
         n.on("click", () => {
@@ -899,12 +1052,33 @@ function setupIPC() {
         activity: inst.activity, lastMessage: inst.lastMessage,
         lastTool: inst.lastTool, gitBranch: inst.gitBranch,
         model: inst.model, approvalDetail: inst.approvalDetail,
+        title: inst.title || titleCache[inst.sessionUuid]?.title || "",
       });
     }
     return list;
   });
 
   ipcMain.handle("get_transcript", (_, id) => getTranscript(id));
+
+  ipcMain.handle("generate_title", async (_, id) => {
+    // Monitored session by UUID
+    const session = sessions.get(id);
+    if (session) {
+      if (titleCache[id]) return titleCache[id];
+      try { return await generateTitle(id, session.filePath); } catch (e) { console.error("[title-gen] IPC fail:", e.message); return null; }
+    }
+    // Interactive session by PTY id (e.g. "pty-1") or sessionUuid
+    const inst = interactive.get(id) || [...interactive.values()].find(i => i.sessionUuid === id);
+    if (inst) {
+      const uuid = inst.sessionUuid;
+      if (titleCache[uuid]) return titleCache[uuid];
+      const encodedCwd = inst.cwd.replace(/\//g, "-");
+      const jsonlPath = path.join(CLAUDE_HOME, encodedCwd, uuid + ".jsonl");
+      try { return await generateTitle(uuid, jsonlPath); } catch (e) { console.error("[title-gen] IPC fail:", e.message); return null; }
+    }
+    console.error("[title-gen] No session found for id:", id);
+    return null;
+  });
 
   ipcMain.handle("pty_get_transcript", (_, ptyId) => {
     const inst = interactive.get(ptyId);

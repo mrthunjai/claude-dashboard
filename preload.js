@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld("api", {
   ptyResume: (opts) => ipcRenderer.invoke("pty_resume", opts),
   ptyReplay: (id) => ipcRenderer.invoke("pty_replay", id),
   ptyGetTranscript: (id) => ipcRenderer.invoke("pty_get_transcript", id),
+  generateTitle: (id) => ipcRenderer.invoke("generate_title", id),
 
   // Fire-and-forget
   dismiss: (id) => ipcRenderer.send("dismiss", id),
