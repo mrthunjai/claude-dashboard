@@ -1213,7 +1213,7 @@
         <div id="recent-dirs" style="margin:8px 0;max-height:200px;overflow-y:auto;"></div>
         <div class="modal-actions">
           <span class="skip-perms-toggle" id="launch-yolo" onclick="this.classList.toggle('active')" title="--dangerously-skip-permissions">
-            <span class="sp-track"><span class="sp-thumb"></span></span><span class="sp-label">YOLO</span>
+            <span class="sp-track"><span class="sp-thumb"></span></span><span class="sp-label">Skip perms</span>
           </span>
           <div style="flex:1;"></div>
           <button class="btn-cancel" onclick="closeModal()">Cancel</button>
@@ -1891,7 +1891,7 @@
           </div>
           <div style="display:flex;align-items:center;gap:8px;">
             <span class="skip-perms-toggle" id="resume-yolo" onclick="this.classList.toggle('active')" title="--dangerously-skip-permissions">
-              <span class="sp-track"><span class="sp-thumb"></span></span><span class="sp-label">YOLO</span>
+              <span class="sp-track"><span class="sp-thumb"></span></span><span class="sp-label">Skip perms</span>
             </span>
             <button class="btn-resume" onclick="resumeInTerminal('${id}', document.getElementById('resume-yolo')?.classList.contains('active'))">Resume in Terminal</button>
           </div>
@@ -1929,14 +1929,14 @@
               <div style="font-size:12px;color:var(--amber);font-weight:500;">Waiting for approval</div>
               <div style="font-size:11px;color:var(--text-muted);font-family:'SF Mono',monospace;margin-top:2px;">${esc(s.approvalDetail || "")}</div>
             </div>
-            <span class="skip-perms-toggle compact" data-yolo="${s.id}" onclick="event.stopPropagation();this.classList.toggle('active')" title="Skip permissions"><span class="sp-track"><span class="sp-thumb"></span></span><span class="sp-label">YOLO</span></span>
+            <span class="skip-perms-toggle compact" data-yolo="${s.id}" onclick="event.stopPropagation();this.classList.toggle('active')" title="Skip permissions"><span class="sp-track"><span class="sp-thumb"></span></span><span class="sp-label">Skip perms</span></span>
             <button class="btn-resume" onclick="resumeInTerminal('${s.id}', document.querySelector('[data-yolo=\\'${s.id}\\']')?.classList.contains('active'))">Resume to approve</button>
           </div>`;
       } else if (s.activity === "idle") {
         bar.innerHTML = `
           <div style="display:flex; align-items:center; gap:10px; padding:10px 16px; border-top:1px solid var(--border); background:var(--surface);">
             <div style="font-size:12px;color:var(--text-muted);flex:1;">Session idle — waiting for input</div>
-            <span class="skip-perms-toggle compact" data-yolo="${s.id}" onclick="event.stopPropagation();this.classList.toggle('active')" title="Skip permissions"><span class="sp-track"><span class="sp-thumb"></span></span><span class="sp-label">YOLO</span></span>
+            <span class="skip-perms-toggle compact" data-yolo="${s.id}" onclick="event.stopPropagation();this.classList.toggle('active')" title="Skip permissions"><span class="sp-track"><span class="sp-thumb"></span></span><span class="sp-label">Skip perms</span></span>
             <button class="btn-resume" onclick="resumeInTerminal('${s.id}', document.querySelector('[data-yolo=\\'${s.id}\\']')?.classList.contains('active'))">Resume in Terminal</button>
           </div>`;
       } else {
@@ -2043,7 +2043,7 @@
                 <div style="font-size:12px;color:var(--text-dim);">${esc(session.approvalDetail || "Tool call pending")}</div>
               `}
               <div style="display:flex;gap:4px;align-items:center;margin-top:10px;">
-                <span class="skip-perms-toggle compact" data-yolo="${id}" onclick="event.stopPropagation();this.classList.toggle('active')" title="Skip permissions"><span class="sp-track"><span class="sp-thumb"></span></span><span class="sp-label">YOLO</span></span>
+                <span class="skip-perms-toggle compact" data-yolo="${id}" onclick="event.stopPropagation();this.classList.toggle('active')" title="Skip permissions"><span class="sp-track"><span class="sp-thumb"></span></span><span class="sp-label">Skip perms</span></span>
                 <button class="btn-resume" style="flex:1;text-align:center;" onclick="resumeInTerminal('${id}', this.parentElement.querySelector('[data-yolo]')?.classList.contains('active'))">Resume — Claude will re-run this</button>
               </div>
             </div>
@@ -2420,7 +2420,7 @@
               ${esc(s.approvalDetail || "Waiting for input")}
             </div>
             <div style="display:flex;gap:4px;align-items:center;">
-              <span class="skip-perms-toggle compact" data-yolo="${s.id}" onclick="event.stopPropagation();this.classList.toggle('active')" title="Skip permissions"><span class="sp-track"><span class="sp-thumb"></span></span><span class="sp-label">YOLO</span></span>
+              <span class="skip-perms-toggle compact" data-yolo="${s.id}" onclick="event.stopPropagation();this.classList.toggle('active')" title="Skip permissions"><span class="sp-track"><span class="sp-thumb"></span></span><span class="sp-label">Skip perms</span></span>
               <button class="btn-resume" style="flex:1;text-align:center;" onclick="event.stopPropagation(); resumeInTerminal('${s.id}', this.parentElement.querySelector('[data-yolo]')?.classList.contains('active'))">
                 Resume to approve
               </button>
@@ -2527,7 +2527,7 @@
             <div data-role="approval" style="margin-top:6px;">
               <div class="approval-hint" style="color:var(--amber); font-size:11px; margin-bottom:4px;">${esc(s.approvalDetail || "Waiting for input")}</div>
               <div style="display:flex;gap:4px;align-items:center;">
-                <span class="skip-perms-toggle compact" data-yolo="${s.id}" onclick="event.stopPropagation();this.classList.toggle('active')" title="Skip permissions"><span class="sp-track"><span class="sp-thumb"></span></span><span class="sp-label">YOLO</span></span>
+                <span class="skip-perms-toggle compact" data-yolo="${s.id}" onclick="event.stopPropagation();this.classList.toggle('active')" title="Skip permissions"><span class="sp-track"><span class="sp-thumb"></span></span><span class="sp-label">Skip perms</span></span>
                 <button class="btn-resume" style="flex:1;text-align:center;" onclick="event.stopPropagation(); resumeInTerminal('${s.id}', this.parentElement.querySelector('[data-yolo]')?.classList.contains('active'))">Resume to approve</button>
               </div>
             </div>
