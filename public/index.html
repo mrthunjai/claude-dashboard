@@ -1022,6 +1022,71 @@
     .modal-tab:hover { color: var(--text-dim); }
     .modal-tab.active { color: var(--text); border-bottom-color: var(--purple); }
 
+    .skip-perms-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 7px 2px 3px;
+      border-radius: 12px;
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.3px;
+      cursor: pointer;
+      user-select: none;
+      transition: all 0.2s ease;
+      color: var(--text-muted);
+      background: transparent;
+      border: 1px solid transparent;
+      opacity: 0.45;
+    }
+    .skip-perms-toggle:hover { opacity: 0.7; }
+    .skip-perms-toggle.active {
+      opacity: 1;
+      color: var(--amber);
+    }
+    .sp-track {
+      position: relative;
+      width: 20px;
+      height: 11px;
+      border-radius: 6px;
+      background: var(--tint-6, rgba(255,255,255,0.1));
+      transition: all 0.2s ease;
+      flex-shrink: 0;
+    }
+    .sp-thumb {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .skip-perms-toggle.active .sp-track {
+      background: var(--amber);
+    }
+    .skip-perms-toggle.active .sp-thumb {
+      left: 11px;
+      background: var(--surface);
+    }
+    .skip-perms-toggle.compact {
+      padding: 1px 5px 1px 2px;
+      font-size: 9px;
+      gap: 4px;
+    }
+    .skip-perms-toggle.compact .sp-track {
+      width: 18px;
+      height: 10px;
+      border-radius: 5px;
+    }
+    .skip-perms-toggle.compact .sp-thumb {
+      width: 6px;
+      height: 6px;
+    }
+    .skip-perms-toggle.compact.active .sp-thumb {
+      left: 10px;
+    }
     .modal-actions {
       display: flex;
       justify-content: flex-end;
@@ -1147,6 +1212,10 @@
         </div>
         <div id="recent-dirs" style="margin:8px 0;max-height:200px;overflow-y:auto;"></div>
         <div class="modal-actions">
+          <span class="skip-perms-toggle" id="launch-yolo" onclick="this.classList.toggle('active')" title="--dangerously-skip-permissions">
+            <span class="sp-track"><span class="sp-thumb"></span></span><span class="sp-label">YOLO</span>
+          </span>
+          <div style="flex:1;"></div>
           <button class="btn-cancel" onclick="closeModal()">Cancel</button>
           <button class="btn-launch" onclick="launchInstance()">Launch</button>
         </div>
@@ -1820,7 +1889,12 @@
             <span class="folder">${esc(s.cwd)}</span>
             ${s.gitBranch ? `<span class="folder">${esc(s.gitBranch)}</span>` : ""}
           </div>
-          <button class="btn-resume" onclick="resumeInTerminal('${id}')">Resume in Terminal</button>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="skip-perms-toggle" id="resume-yolo" onclick="this.classList.toggle('active')" title="--dangerously-skip-permissions">
+              <span class="sp-track"><span class="sp-thumb"></span></span><span class="sp-label">YOLO</span>
+            </span>
+            <button class="btn-resume" onclick="resumeInTerminal('${id}', document.getElementById('resume-yolo')?.classList.contains('active'))">Resume in Terminal</button>
+          </div>
         </div>
         <div class="chat-view" id="chat-view">
           <div class="chat-loading">Loading conversation...</div>
@@ -1855,13 +1929,15 @@
               <div style="font-size:12px;color:var(--amber);font-weight:500;">Waiting for approval</div>
               <div style="font-size:11px;color:var(--text-muted);font-family:'SF Mono',monospace;margin-top:2px;">${esc(s.approvalDetail || "")}</div>
             </div>
-            <button class="btn-resume" onclick="resumeInTerminal('${s.id}')">Resume to approve</button>
+            <span class="skip-perms-toggle compact" data-yolo="${s.id}" onclick="event.stopPropagation();this.classList.toggle('active')" title="Skip permissions"><span class="sp-track"><span class="sp-thumb"></span></span><span class="sp-label">YOLO</span></span>
+            <button class="btn-resume" onclick="resumeInTerminal('${s.id}', document.querySelector('[data-yolo=\\'${s.id}\\']')?.classList.contains('active'))">Resume to approve</button>
           </div>`;
       } else if (s.activity === "idle") {
         bar.innerHTML = `
           <div style="display:flex; align-items:center; gap:10px; padding:10px 16px; border-top:1px solid var(--border); background:var(--surface);">
             <div style="font-size:12px;color:var(--text-muted);flex:1;">Session idle — waiting for input</div>
-            <button class="btn-resume" onclick="resumeInTerminal('${s.id}')">Resume in Terminal</button>
+            <span class="skip-perms-toggle compact" data-yolo="${s.id}" onclick="event.stopPropagation();this.classList.toggle('active')" title="Skip permissions"><span class="sp-track"><span class="sp-thumb"></span></span><span class="sp-label">YOLO</span></span>
+            <button class="btn-resume" onclick="resumeInTerminal('${s.id}', document.querySelector('[data-yolo=\\'${s.id}\\']')?.classList.contains('active'))">Resume in Terminal</button>
           </div>`;
       } else {
         const a = ACTIVITY[s.activity] || { icon: "⚙️", label: s.activity };
@@ -1878,11 +1954,11 @@
       showTranscript(id, messages);
     }
 
-    async function resumeInTerminal(sessionId) {
+    async function resumeInTerminal(sessionId, yolo = false) {
       try {
         // Carry over data from monitored session before it gets removed
         const existing = monitored.get(sessionId);
-        const result = await window.api.ptyResume({ sessionId });
+        const result = await window.api.ptyResume({ sessionId, yolo });
         addInteractive(result.id, result.cwd, result.folderName, existing);
         selectPty(result.id);
         render();
@@ -1966,7 +2042,10 @@
               ` : `
                 <div style="font-size:12px;color:var(--text-dim);">${esc(session.approvalDetail || "Tool call pending")}</div>
               `}
-              <button class="btn-resume" style="width:100%;text-align:center;margin-top:10px;" onclick="resumeInTerminal('${id}')">Resume — Claude will re-run this</button>
+              <div style="display:flex;gap:4px;align-items:center;margin-top:10px;">
+                <span class="skip-perms-toggle compact" data-yolo="${id}" onclick="event.stopPropagation();this.classList.toggle('active')" title="Skip permissions"><span class="sp-track"><span class="sp-thumb"></span></span><span class="sp-label">YOLO</span></span>
+                <button class="btn-resume" style="flex:1;text-align:center;" onclick="resumeInTerminal('${id}', this.parentElement.querySelector('[data-yolo]')?.classList.contains('active'))">Resume — Claude will re-run this</button>
+              </div>
             </div>
           </div>`;
       }
@@ -2066,8 +2145,11 @@
       // 7. Italic
       text = text.replace(/(?<!\*)\*([^*]+)\*(?!\*)/g, '<em style="color:var(--text-dim);">$1</em>');
 
-      // 8. Links
+      // 8. Markdown links
       text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" style="color:var(--blue);text-decoration:none;" target="_blank" rel="noopener">$1</a>');
+
+      // 8b. Plain URLs (not already inside an href)
+      text = text.replace(/(?<!="|">)(https?:\/\/[^\s<)"]+)/g, '<a href="$1" style="color:var(--blue);text-decoration:none;" target="_blank" rel="noopener">$1</a>');
 
       // 9. Process lines for lists
       const lines = text.split("\n");
@@ -2337,9 +2419,12 @@
             <div class="approval-hint" style="color:var(--amber); font-size:11px; margin-bottom:4px;" data-role="approval-hint">
               ${esc(s.approvalDetail || "Waiting for input")}
             </div>
-            <button class="btn-resume" style="width:100%; text-align:center;" onclick="event.stopPropagation(); resumeInTerminal('${s.id}')">
-              Resume to approve
-            </button>
+            <div style="display:flex;gap:4px;align-items:center;">
+              <span class="skip-perms-toggle compact" data-yolo="${s.id}" onclick="event.stopPropagation();this.classList.toggle('active')" title="Skip permissions"><span class="sp-track"><span class="sp-thumb"></span></span><span class="sp-label">YOLO</span></span>
+              <button class="btn-resume" style="flex:1;text-align:center;" onclick="event.stopPropagation(); resumeInTerminal('${s.id}', this.parentElement.querySelector('[data-yolo]')?.classList.contains('active'))">
+                Resume to approve
+              </button>
+            </div>
           </div>
         `;
       }
@@ -2441,7 +2526,10 @@
           card.insertAdjacentHTML('beforeend', `
             <div data-role="approval" style="margin-top:6px;">
               <div class="approval-hint" style="color:var(--amber); font-size:11px; margin-bottom:4px;">${esc(s.approvalDetail || "Waiting for input")}</div>
-              <button class="btn-resume" style="width:100%; text-align:center;" onclick="event.stopPropagation(); resumeInTerminal('${s.id}')">Resume to approve</button>
+              <div style="display:flex;gap:4px;align-items:center;">
+                <span class="skip-perms-toggle compact" data-yolo="${s.id}" onclick="event.stopPropagation();this.classList.toggle('active')" title="Skip permissions"><span class="sp-track"><span class="sp-thumb"></span></span><span class="sp-label">YOLO</span></span>
+                <button class="btn-resume" style="flex:1;text-align:center;" onclick="event.stopPropagation(); resumeInTerminal('${s.id}', this.parentElement.querySelector('[data-yolo]')?.classList.contains('active'))">Resume to approve</button>
+              </div>
             </div>
           `);
         }
@@ -2608,6 +2696,7 @@
     async function launchInstance() {
       const cwd = document.getElementById("cwd-input").value.trim();
       if (!cwd) return;
+      const yolo = document.getElementById("launch-yolo")?.classList.contains("active") || false;
       localStorage.setItem("lastCwd", cwd);
       try {
         const hist = JSON.parse(localStorage.getItem("cwdHistory") || "[]").filter(h => h !== cwd);
@@ -2616,7 +2705,7 @@
       } catch {}
       closeModal();
       try {
-        const result = await window.api.ptyCreate({ cwd });
+        const result = await window.api.ptyCreate({ cwd, yolo });
         addInteractive(result.id, result.cwd, result.folderName);
         selectPty(result.id);
         render();
@@ -2739,6 +2828,16 @@
       const el = document.getElementById("shortcuts-help");
       if (el && !el.contains(e.target) && !e.target.closest('[title="Keyboard shortcuts (?)"]')) {
         toggleShortcutsHelp();
+      }
+    });
+    // Open links in chat/monitor views in system browser
+    document.addEventListener("click", (e) => {
+      const a = e.target.closest("a[href]");
+      if (!a) return;
+      const href = a.getAttribute("href");
+      if (href && /^https?:\/\//.test(href)) {
+        e.preventDefault();
+        window.api.openExternal(href);
       }
     });
     function toggleShortcutsHelp() {

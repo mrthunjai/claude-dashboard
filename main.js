@@ -639,14 +639,16 @@ function setupKittyKeyboardProxy(ptyProcess) {
   };
 }
 
-function createInteractiveResume(sessionId, cols = 120, rows = 24) {
+function createInteractiveResume(sessionId, cols = 120, rows = 24, yolo = false) {
   const session = sessions.get(sessionId);
   if (!session) return null;
   const cwd = session.cwd;
   const id = `pty-${++ptyCounter}`;
   interactiveSessionIds.add(sessionId);
 
-  const ptyProcess = pty.spawn(CLAUDE_PATH, ["--resume", sessionId], {
+  const args = ["--resume", sessionId];
+  if (yolo) args.push("--dangerously-skip-permissions");
+  const ptyProcess = pty.spawn(CLAUDE_PATH, args, {
     name: "xterm-256color", cols, rows,
     cwd: fs.existsSync(cwd) ? cwd : process.env.HOME,
     env: CLEAN_ENV,
@@ -695,13 +697,15 @@ function createInteractiveResume(sessionId, cols = 120, rows = 24) {
   return instance;
 }
 
-function createInteractive(cwd, cols = 120, rows = 24) {
+function createInteractive(cwd, cols = 120, rows = 24, yolo = false) {
   const id = `pty-${++ptyCounter}`;
   const sessionUuid = crypto.randomUUID();
   const folderName = cwd.split("/").filter(Boolean).pop() || cwd;
   interactiveSessionIds.add(sessionUuid);
 
-  const ptyProcess = pty.spawn(CLAUDE_PATH, ["--session-id", sessionUuid], {
+  const args = ["--session-id", sessionUuid];
+  if (yolo) args.push("--dangerously-skip-permissions");
+  const ptyProcess = pty.spawn(CLAUDE_PATH, args, {
     name: "xterm-256color", cols, rows,
     cwd: cwd || process.env.HOME, env: CLEAN_ENV,
   });
@@ -1095,13 +1099,13 @@ function setupIPC() {
     return getTranscriptFromFile(jsonlPath);
   });
 
-  ipcMain.handle("pty_create", (_, { cwd, cols, rows }) => {
-    const inst = createInteractive(cwd, cols, rows);
+  ipcMain.handle("pty_create", (_, { cwd, cols, rows, yolo }) => {
+    const inst = createInteractive(cwd, cols, rows, yolo);
     return { id: inst.id, cwd: inst.cwd, folderName: inst.folderName };
   });
 
-  ipcMain.handle("pty_resume", (_, { sessionId, cols, rows }) => {
-    const inst = createInteractiveResume(sessionId, cols, rows);
+  ipcMain.handle("pty_resume", (_, { sessionId, cols, rows, yolo }) => {
+    const inst = createInteractiveResume(sessionId, cols, rows, yolo);
     if (!inst) throw new Error("Session not found");
     return { id: inst.id, cwd: inst.cwd, folderName: inst.folderName };
   });

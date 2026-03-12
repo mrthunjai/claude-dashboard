@@ -9,7 +9,7 @@
     "dev": "pkill -f 'Claude Dashboard Dev' 2>/dev/null; sleep 0.5 && ELECTRON_SKIP_BINARY_DOWNLOAD=1 npx electron-packager . 'Claude Dashboard Dev' --platform=darwin --arch=arm64 --icon=icon-dev.icns --overwrite --out=dist-dev --asar=false 2>&1 | tail -1 && cp icon-dev.icns 'dist-dev/Claude Dashboard Dev-darwin-arm64/Claude Dashboard Dev.app/Contents/Resources/electron.icns' && open 'dist-dev/Claude Dashboard Dev-darwin-arm64/Claude Dashboard Dev.app'",
     "server": "node server.js",
     "rebuild": "electron-rebuild",
-    "package": "npx electron-packager . 'Claude Dashboard' --platform=darwin --arch=arm64 --icon=icon.icns --overwrite --out=dist --asar=false && cp icon.icns 'dist/Claude Dashboard-darwin-arm64/Claude Dashboard.app/Contents/Resources/electron.icns'",
+    "package": "npx electron-packager . 'Claude Dashboard' --platform=darwin --arch=arm64 --icon=icon.icns --overwrite --out=dist --asar=false --ignore='dist-dev' --ignore='icon-dev' --ignore='server\\.js' && cp icon.icns 'dist/Claude Dashboard-darwin-arm64/Claude Dashboard.app/Contents/Resources/electron.icns'",
     "dmg": "npm run package && rm -f dist/ClaudeDashboard.dmg && hdiutil create -volname 'Claude Dashboard' -srcfolder 'dist/Claude Dashboard-darwin-arm64/Claude Dashboard.app' -ov -format UDZO dist/ClaudeDashboard.dmg"
   },
   "dependencies": {
