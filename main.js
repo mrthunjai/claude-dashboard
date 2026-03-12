@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Notification, dialog } = require("electron");
+const { app, BrowserWindow, ipcMain, Notification, dialog, shell } = require("electron");
 const fs = require("fs");
 const path = require("path");
 const pty = require("node-pty");
@@ -1034,6 +1034,12 @@ function setupIPC() {
     }
   });
 
+  ipcMain.handle("open_external", async (_, url) => {
+    if (typeof url === "string" && (url.startsWith("http://") || url.startsWith("https://"))) {
+      await shell.openExternal(url);
+    }
+  });
+
   ipcMain.handle("list", () => {
     const list = [];
     for (const [id, s] of sessions) {
@@ -1158,6 +1164,14 @@ app.whenReady().then(() => {
   });
 
   win.loadFile("public/index.html");
+
+  // Open external links in system browser instead of Electron popups
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith("http://") || url.startsWith("https://")) {
+      shell.openExternal(url);
+    }
+    return { action: "deny" };
+  });
 
   // Start scanning
   scanForSessions();

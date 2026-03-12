@@ -1428,6 +1428,11 @@
       });
       const fitAddon = new FitAddon.FitAddon();
       term.loadAddon(fitAddon);
+      term.options.linkHandler = {
+        activate: (e, uri) => {
+          window.api.openExternal(uri);
+        }
+      };
       term.onData(data => window.api.ptyInput(id, data));
 
       // Map macOS keybindings to terminal escape sequences

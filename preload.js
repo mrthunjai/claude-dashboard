@@ -14,6 +14,9 @@ contextBridge.exposeInMainWorld("api", {
   ptyGetTranscript: (id) => ipcRenderer.invoke("pty_get_transcript", id),
   generateTitle: (id) => ipcRenderer.invoke("generate_title", id),
 
+  // Shell
+  openExternal: (url) => ipcRenderer.invoke("open_external", url),
+
   // Fire-and-forget
   dismiss: (id) => ipcRenderer.send("dismiss", id),
   restore: (id) => ipcRenderer.send("restore", id),
