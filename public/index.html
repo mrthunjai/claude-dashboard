@@ -93,6 +93,29 @@
     }
 
     .btn-subtle:hover { background: var(--tint-8); color: var(--text); }
+    .btn-subtle.active { background: var(--accent-15); color: var(--purple); border-color: var(--accent-25); }
+    @keyframes shell-pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+    .btn-subtle.has-shell { position: relative; }
+    .btn-subtle.has-shell::after {
+      content: "";
+      position: absolute;
+      top: -2px;
+      right: -2px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green, #3fb950);
+      border: 1.5px solid var(--bg);
+      box-shadow: 0 0 6px rgba(63,185,80,0.5);
+      animation: shell-pulse 2s ease-in-out infinite;
+    }
+    .btn-subtle.has-shell.active::after {
+      animation: none;
+      box-shadow: 0 0 4px rgba(63,185,80,0.3);
+    }
 
     .btn-primary {
       background: var(--purple-dim);
@@ -468,6 +491,41 @@
       padding: 4px;
       overflow: hidden;
       position: relative;
+    }
+    .terminal-split {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      overflow: hidden;
+    }
+    .terminal-split .terminal-body { flex: 1; min-height: 80px; }
+    .shell-divider {
+      height: 4px;
+      background: var(--border);
+      cursor: row-resize;
+      flex-shrink: 0;
+      transition: background 0.15s;
+    }
+    .shell-divider:hover { background: var(--purple); }
+    .shell-pane {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .shell-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 12px;
+      font-size: 11px;
+      color: var(--text-dim);
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .shell-body {
+      flex: 1;
+      padding: 4px;
+      overflow: hidden;
     }
     .term-loading {
       position: absolute;
@@ -1244,6 +1302,20 @@
   <script src="js/sidebar.js"></script>
   <script>
     // ── Theme ──────────────────────────────────
+    function fitAndScroll(term, fitAddon, ptyId, onComplete) {
+      fitAddon.fit();
+      if (ptyId) window.api.ptyResize(ptyId, term.cols, term.rows);
+      // xterm defers viewport sync over multiple rAFs after resize.
+      // Scroll to bottom each frame until the sync settles.
+      let frames = 0;
+      const scrollLoop = () => {
+        term.scrollToBottom();
+        if (++frames < 5) requestAnimationFrame(scrollLoop);
+        else if (onComplete) onComplete();
+      };
+      scrollLoop();
+    }
+
     function getTermTheme() {
       const s = getComputedStyle(document.documentElement);
       const v = (n) => s.getPropertyValue(n).trim();
@@ -1461,7 +1533,11 @@
       const ptyWriteBuffers = new Map();
       function flushPtyWrites() {
         for (const [id, buf] of ptyWriteBuffers) {
-          interactiveSessions.get(id)?.term.write(buf);
+          const s = interactiveSessions.get(id);
+          if (s) { s.term.write(buf); continue; }
+          // Check shell sessions
+          const handler = window._shellDataHandlers?.[id];
+          if (handler) handler(buf);
         }
         ptyWriteBuffers.clear();
       }
@@ -1576,10 +1652,14 @@
               <button class="mode-btn active" id="mode-terminal-${id}" onclick="switchPtyMode('${id}','terminal')">Terminal</button>
               <button class="mode-btn" id="mode-chat-${id}" onclick="switchPtyMode('${id}','chat')">Chat</button>
             </div>
+            <button class="btn-subtle" id="shell-toggle-${id}" onclick="toggleShellPane('${id}')">Shell</button>
             <button class="btn-subtle" onmousedown="killPty('${id}')">Kill</button>
           </div>
         </div>
-        <div class="terminal-body" id="term-container"><div class="term-loading" id="term-loading"><span class="term-loading-spinner"></span> Starting session...</div></div>
+        <div class="terminal-split" id="term-split">
+          <div class="terminal-body" id="term-container"><div class="term-loading" id="term-loading"><span class="term-loading-spinner"></span> Starting session...</div></div>
+          <div id="shell-area-${id}" style="display:none;"></div>
+        </div>
         <div class="pty-chat-wrap" id="pty-chat-wrap" style="display:none;">
           <div class="chat-view" id="pty-chat-view"></div>
           <div id="pty-chat-status-bar"></div>
@@ -1649,19 +1729,20 @@
         const loading = document.getElementById("term-loading");
         if (loading) loading.remove();
         requestAnimationFrame(() => {
-          s.fitAddon.fit();
-          s.term.scrollToBottom();
+          fitAndScroll(s.term, s.fitAddon, id);
           if (!s.chatMode) s.term.focus();
         });
       }
 
       if (s.ro) s.ro.disconnect();
+      let roTimer = null;
       s.ro = new ResizeObserver(() => {
         if (!s.chatMode) {
-          try {
-            s.fitAddon.fit();
-            window.api.ptyResize(id, s.term.cols, s.term.rows);
-          } catch {}
+          if (roTimer) cancelAnimationFrame(roTimer);
+          roTimer = requestAnimationFrame(() => {
+            roTimer = null;
+            try { fitAndScroll(s.term, s.fitAddon, id); } catch {}
+          });
         }
       });
       const termBody = s.term.element?.closest(".terminal-body") || container;
@@ -1683,6 +1764,8 @@
         if (s.ro) s.ro.disconnect();
         interactiveSessions.delete(id);
       }
+      // Clean up associated shell
+      cleanupShell(id);
       const card = document.querySelector(`[data-pty-id="${id}"]`);
       if (card) card.remove();
       if (selectedPty === id) {
@@ -1694,13 +1777,24 @@
       window.api.ptyKill(id);
     }
 
+    function cleanupShell(ptyId) {
+      const sh = shellSessions.get(ptyId);
+      if (!sh) return;
+      if (sh.ro) sh.ro.disconnect();
+      window.api.ptyKill(sh.shellId);
+      try { sh.term.dispose(); } catch {}
+      delete window._shellDataHandlers?.[sh.shellId];
+      shellSessions.delete(ptyId);
+    }
+
     function removePtyCard(id) {
       const s = interactiveSessions.get(id);
       if (s) {
-        s.term.dispose();
+        try { s.term.dispose(); } catch {}
         if (s.ro) s.ro.disconnect();
         interactiveSessions.delete(id);
       }
+      cleanupShell(id);
       if (selectedPty === id) {
         selectedPty = null;
         document.getElementById("terminal-panel").innerHTML =
@@ -1754,10 +1848,147 @@
         if (ptyChatRefreshTimer) { clearInterval(ptyChatRefreshTimer); ptyChatRefreshTimer = null; }
 
         requestAnimationFrame(() => {
-          s.fitAddon.fit();
-          window.api.ptyResize(id, s.term.cols, s.term.rows);
+          fitAndScroll(s.term, s.fitAddon, id);
           s.term.focus();
         });
+      }
+    }
+
+    // ── Shell split pane ──────────────────────────────────
+    const shellSessions = new Map(); // ptyId → { shellId, term, fitAddon }
+
+    async function toggleShellPane(ptyId) {
+      const s = interactiveSessions.get(ptyId);
+      if (!s) return;
+      const area = document.getElementById(`shell-area-${ptyId}`);
+      if (!area) return;
+
+      const existing = shellSessions.get(ptyId);
+      if (existing) {
+        // Toggle visibility
+        const visible = area.style.display !== "none";
+        const showing = !visible;
+        // Pause Claude RO to prevent cascading resizes
+        if (showing) s.ro.disconnect();
+        area.style.display = showing ? "flex" : "none";
+        const btn = document.getElementById(`shell-toggle-${ptyId}`);
+        if (btn) { btn.classList.toggle("active", showing); btn.classList.add("has-shell"); }
+        requestAnimationFrame(() => {
+          if (showing) {
+            fitAndScroll(existing.term, existing.fitAddon, existing.shellId);
+            existing.term.focus();
+          }
+          // Fit+scroll Claude terminal; reconnect RO only after scroll loop settles
+          fitAndScroll(s.term, s.fitAddon, ptyId, showing ? () => {
+            const tb = s.term.element?.closest(".terminal-body");
+            if (tb) s.ro.observe(tb);
+          } : undefined);
+        });
+        return;
+      }
+
+      // Create shell pty — pause Claude RO during setup
+      s.ro.disconnect();
+      const result = await window.api.shellCreate({ cwd: s.cwd, cols: s.term.cols, rows: 12 });
+      if (!result) {
+        const tb = s.term.element?.closest(".terminal-body");
+        if (tb) s.ro.observe(tb);
+        return;
+      }
+
+      area.style.display = "flex";
+      area.style.flexDirection = "column";
+      area.style.height = "40%";
+      area.innerHTML = `
+        <div class="shell-divider" id="shell-divider-${ptyId}"></div>
+        <div class="shell-header">
+          <span>Shell — ${esc(s.cwd)}</span>
+          <button class="btn-subtle" style="font-size:10px;padding:1px 6px;" onclick="closeShellPane('${ptyId}')">Close</button>
+        </div>
+        <div class="shell-body" id="shell-container-${ptyId}"></div>
+      `;
+
+      const term = new Terminal({
+        fontSize: 13,
+        fontFamily: '"SF Mono", "Cascadia Code", "Fira Code", monospace',
+        theme: getTermTheme(),
+        cursorBlink: true,
+        scrollback: 5000,
+      });
+      const fitAddon = new FitAddon.FitAddon();
+      term.loadAddon(fitAddon);
+      term.options.linkHandler = { activate: (e, uri) => { window.api.openExternal(uri); } };
+      term.onData(data => window.api.ptyInput(result.id, data));
+
+      const shellId = result.id;
+      const shellEntry = { shellId, term, fitAddon, ro: null };
+      shellSessions.set(ptyId, shellEntry);
+
+      const container = document.getElementById(`shell-container-${ptyId}`);
+      term.open(container);
+      try { const gl = new WebglAddon.WebglAddon(); term.loadAddon(gl); } catch {}
+      fitAddon.fit();
+      window.api.ptyResize(shellId, term.cols, term.rows);
+      term.focus();
+
+      const shellBtn = document.getElementById(`shell-toggle-${ptyId}`);
+      if (shellBtn) { shellBtn.classList.add("active", "has-shell"); }
+
+      // Listen for shell data
+      const origHandler = window._shellDataHandlers || {};
+      window._shellDataHandlers = origHandler;
+      origHandler[shellId] = (data) => term.write(data);
+
+      // Fit on resize
+      shellEntry.ro = new ResizeObserver(() => {
+        fitAddon.fit();
+        window.api.ptyResize(shellId, term.cols, term.rows);
+      });
+      shellEntry.ro.observe(container);
+
+      // Fit+scroll Claude terminal after shell setup; reconnect RO only after scroll loop settles
+      requestAnimationFrame(() => {
+        fitAndScroll(s.term, s.fitAddon, ptyId, () => {
+          const tb = s.term.element?.closest(".terminal-body");
+          if (tb) s.ro.observe(tb);
+        });
+      });
+
+      // Draggable divider
+      const divider = document.getElementById(`shell-divider-${ptyId}`);
+      if (divider) {
+        divider.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+          const split = document.getElementById("term-split");
+          const startY = e.clientY;
+          const startH = area.offsetHeight;
+          const totalH = split.offsetHeight;
+          const onMove = (ev) => {
+            const delta = startY - ev.clientY;
+            const newH = Math.max(80, Math.min(totalH - 120, startH + delta));
+            area.style.height = newH + "px";
+          };
+          const onUp = () => {
+            document.removeEventListener("mousemove", onMove);
+            document.removeEventListener("mouseup", onUp);
+            fitAndScroll(term, fitAddon, shellId);
+            fitAndScroll(s.term, s.fitAddon, ptyId);
+          };
+          document.addEventListener("mousemove", onMove);
+          document.addEventListener("mouseup", onUp);
+        });
+      }
+    }
+
+    function closeShellPane(ptyId) {
+      const s = interactiveSessions.get(ptyId);
+      cleanupShell(ptyId);
+      const area = document.getElementById(`shell-area-${ptyId}`);
+      if (area) { area.style.display = "none"; area.innerHTML = ""; }
+      const btn = document.getElementById(`shell-toggle-${ptyId}`);
+      if (btn) { btn.classList.remove("active", "has-shell"); }
+      if (s) {
+        requestAnimationFrame(() => fitAndScroll(s.term, s.fitAddon, ptyId));
       }
     }
 

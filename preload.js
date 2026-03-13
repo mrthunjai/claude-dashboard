@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld("api", {
 
   // Shell
   openExternal: (url) => ipcRenderer.invoke("open_external", url),
+  shellCreate: (opts) => ipcRenderer.invoke("shell_create", opts),
 
   // Fire-and-forget
   dismiss: (id) => ipcRenderer.send("dismiss", id),

@@ -1044,6 +1044,28 @@ function setupIPC() {
     }
   });
 
+  ipcMain.handle("shell_create", (_, { cwd, cols, rows }) => {
+    if (typeof cwd !== "string" || !fs.existsSync(cwd)) return null;
+    const id = `shell-${++ptyCounter}`;
+    const shellPath = process.env.SHELL || "/bin/zsh";
+    const ptyProcess = pty.spawn(shellPath, ["-l"], {
+      name: "xterm-256color", cols: cols || 120, rows: rows || 24,
+      cwd, env: { ...process.env, TERM: "xterm-256color" },
+    });
+
+    const instance = { id, pty: ptyProcess, cwd, status: "running", isShell: true, scrollback: "" };
+    ptyProcess.onData((data) => {
+      instance.scrollback = (instance.scrollback + data).slice(-50000);
+      sendPtyData(id, data);
+    });
+    ptyProcess.onExit(() => {
+      instance.status = "exited";
+      interactive.delete(id);
+    });
+    interactive.set(id, instance);
+    return { id };
+  });
+
   ipcMain.handle("list", () => {
     const list = [];
     for (const [id, s] of sessions) {
