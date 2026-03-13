@@ -3127,12 +3127,42 @@
 
     // ── Keyboard Shortcuts ─────────────────────
     function getAllSelectableItems() {
-      // Returns flat list of { type, id } for all visible sidebar items in order
+      // Returns flat list of { type, id } matching visual sidebar order (grouped by folder)
       const items = [];
-      for (const s of interactiveSessions.values()) items.push({ type: "pty", id: s.id });
-      for (const [, s] of monitored) {
-        if (!s.dismissed && matchesSearch(s)) items.push({ type: "session", id: s.id });
+
+      function addGrouped(sectionName, sessions, type) {
+        if (!sessions.length || collapsedSections.has(sectionName)) return;
+        const groups = groupByFolder(sessions);
+        for (const group of groups) {
+          const folderKey = `${sectionName}:${group.folder}`;
+          if (groups.length > 1 || group.sessions.length > 1) {
+            if (collapsedFolders.has(folderKey)) continue;
+          }
+          for (const s of group.sessions) items.push({ type, id: s.id });
+        }
       }
+
+      // Interactive — grouped by folder, sorted by recency
+      const iList = [...interactiveSessions.values()].filter(s => !searchQuery || matchesSearch(s));
+      addGrouped("interactive", iList, "pty");
+
+      // Monitored: waiting → active → inactive (same order as render)
+      const byRecent = (a, b) => b.lastUpdate - a.lastUpdate;
+      const waiting = [], active = [], inactive = [];
+      for (const [, s] of monitored) {
+        if (!matchesSearch(s) || s.dismissed) continue;
+        if (s.waitingApproval) waiting.push(s);
+        else if (s.status === "active") active.push(s);
+        else inactive.push(s);
+      }
+      waiting.sort(byRecent);
+      active.sort(byRecent);
+      inactive.sort(byRecent);
+
+      addGrouped("waiting", waiting, "session");
+      addGrouped("active", active, "session");
+      addGrouped("inactive", inactive, "session");
+
       return items;
     }
 
