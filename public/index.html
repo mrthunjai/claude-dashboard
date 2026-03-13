@@ -512,16 +512,84 @@
       flex-direction: column;
       overflow: hidden;
     }
-    .shell-header {
+    .shell-tabs {
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 4px 12px;
+      align-items: stretch;
+      height: 28px;
+      padding: 0;
       font-size: 11px;
-      color: var(--text-dim);
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      color: var(--text-muted);
       border-top: 1px solid var(--border);
+      background: var(--bg);
+      overflow-x: auto;
+      flex-shrink: 0;
+    }
+    .shell-tabs::-webkit-scrollbar { display: none; }
+    .shell-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 12px;
+      cursor: pointer;
+      white-space: nowrap;
+      border-right: 1px solid var(--border);
+      position: relative;
+      transition: color 0.12s, background 0.12s;
+    }
+    .shell-tab::after {
+      content: "";
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 1px;
+      background: transparent;
+      transition: background 0.12s, height 0.12s;
+    }
+    .shell-tab:hover {
+      color: var(--text-dim);
+      background: var(--tint-4);
+    }
+    .shell-tab.active {
+      color: var(--text);
       background: var(--surface);
     }
+    .shell-tab.active::after {
+      height: 2px;
+      background: var(--green, #3fb950);
+    }
+    .shell-tab-close {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 16px;
+      height: 16px;
+      border-radius: 3px;
+      font-size: 11px;
+      line-height: 1;
+      color: var(--text-muted);
+      opacity: 0;
+      cursor: pointer;
+      transition: all 0.1s;
+    }
+    .shell-tab:hover .shell-tab-close,
+    .shell-tab.active .shell-tab-close { opacity: 1; }
+    .shell-tab-close:hover { background: rgba(255,255,255,0.1); color: var(--text); }
+    .shell-tab-add {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      flex-shrink: 0;
+      font-size: 15px;
+      font-weight: 300;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: color 0.1s, background 0.1s;
+    }
+    .shell-tab-add:hover { background: var(--tint-4); color: var(--text-dim); }
     .shell-body {
       flex: 1;
       padding: 4px;
@@ -1778,12 +1846,14 @@
     }
 
     function cleanupShell(ptyId) {
-      const sh = shellSessions.get(ptyId);
-      if (!sh) return;
-      if (sh.ro) sh.ro.disconnect();
-      window.api.ptyKill(sh.shellId);
-      try { sh.term.dispose(); } catch {}
-      delete window._shellDataHandlers?.[sh.shellId];
+      const session = shellSessions.get(ptyId);
+      if (!session) return;
+      if (session.ro) session.ro.disconnect();
+      for (const sh of session.shells) {
+        window.api.ptyKill(sh.shellId);
+        try { sh.term.dispose(); } catch {}
+        delete window._shellDataHandlers?.[sh.shellId];
+      }
       shellSessions.delete(ptyId);
     }
 
@@ -1854,8 +1924,100 @@
       }
     }
 
-    // ── Shell split pane ──────────────────────────────────
-    const shellSessions = new Map(); // ptyId → { shellId, term, fitAddon }
+    // ── Shell split pane (multi-tab) ──────────────────────────────────
+    const shellSessions = new Map(); // ptyId → { shells: [...], activeIdx, ro }
+
+    function renderShellTabs(ptyId) {
+      const session = shellSessions.get(ptyId);
+      if (!session) return;
+      const tabBar = document.getElementById(`shell-tabs-${ptyId}`);
+      if (!tabBar) return;
+      tabBar.innerHTML = session.shells.map((sh, i) =>
+        `<div class="shell-tab${i === session.activeIdx ? ' active' : ''}" onclick="switchShellTab('${ptyId}',${i})">
+          <span>Shell ${i + 1}</span>
+          <span class="shell-tab-close" onclick="event.stopPropagation();closeShellTab('${ptyId}',${i})">&times;</span>
+        </div>`
+      ).join("") + `<div class="shell-tab-add" onclick="addShellTab('${ptyId}')" title="New shell">+</div>`;
+    }
+
+    function switchShellTab(ptyId, idx) {
+      const session = shellSessions.get(ptyId);
+      if (!session || idx < 0 || idx >= session.shells.length) return;
+      session.activeIdx = idx;
+      // Show/hide shell bodies
+      session.shells.forEach((sh, i) => {
+        const el = document.getElementById(`shell-body-${sh.shellId}`);
+        if (el) el.style.display = i === idx ? "" : "none";
+      });
+      renderShellTabs(ptyId);
+      // Fit the active shell + reconnect its RO
+      const active = session.shells[idx];
+      if (session.ro) session.ro.disconnect();
+      requestAnimationFrame(() => {
+        fitAndScroll(active.term, active.fitAddon, active.shellId);
+        active.term.focus();
+        const container = document.getElementById(`shell-body-${active.shellId}`);
+        if (container) {
+          session.ro = new ResizeObserver(() => {
+            const cur = session.shells[session.activeIdx];
+            if (cur) { cur.fitAddon.fit(); window.api.ptyResize(cur.shellId, cur.term.cols, cur.term.rows); }
+          });
+          session.ro.observe(container);
+        }
+      });
+    }
+
+    async function createShellInSession(ptyId, session, s) {
+      const result = await window.api.shellCreate({ cwd: s.cwd, cols: s.term.cols, rows: 12 });
+      if (!result) return null;
+
+      const shellId = result.id;
+      const term = new Terminal({
+        fontSize: 13,
+        fontFamily: '"SF Mono", "Cascadia Code", "Fira Code", monospace',
+        theme: getTermTheme(),
+        cursorBlink: true,
+        scrollback: 5000,
+      });
+      const fitAddon = new FitAddon.FitAddon();
+      term.loadAddon(fitAddon);
+      term.options.linkHandler = { activate: (e, uri) => { window.api.openExternal(uri); } };
+      term.onData(data => window.api.ptyInput(shellId, data));
+
+      const sh = { shellId, term, fitAddon };
+      session.shells.push(sh);
+      const idx = session.shells.length - 1;
+
+      // Create body element
+      const bodiesContainer = document.getElementById(`shell-bodies-${ptyId}`);
+      const bodyEl = document.createElement("div");
+      bodyEl.id = `shell-body-${shellId}`;
+      bodyEl.className = "shell-body";
+      bodyEl.style.display = idx === session.activeIdx ? "" : "none";
+      bodiesContainer.appendChild(bodyEl);
+
+      term.open(bodyEl);
+      try { const gl = new WebglAddon.WebglAddon(); term.loadAddon(gl); } catch {}
+
+      // Data handler
+      if (!window._shellDataHandlers) window._shellDataHandlers = {};
+      window._shellDataHandlers[shellId] = (data) => term.write(data);
+
+      return idx;
+    }
+
+    async function addShellTab(ptyId) {
+      const s = interactiveSessions.get(ptyId);
+      const session = shellSessions.get(ptyId);
+      if (!s || !session) return;
+
+      const idx = await createShellInSession(ptyId, session, s);
+      if (idx == null) return;
+
+      session.activeIdx = idx;
+      renderShellTabs(ptyId);
+      switchShellTab(ptyId, idx);
+    }
 
     async function toggleShellPane(ptyId) {
       const s = interactiveSessions.get(ptyId);
@@ -1868,17 +2030,18 @@
         // Toggle visibility
         const visible = area.style.display !== "none";
         const showing = !visible;
-        // Pause Claude RO to prevent cascading resizes
         if (showing) s.ro.disconnect();
         area.style.display = showing ? "flex" : "none";
         const btn = document.getElementById(`shell-toggle-${ptyId}`);
         if (btn) { btn.classList.toggle("active", showing); btn.classList.add("has-shell"); }
         requestAnimationFrame(() => {
           if (showing) {
-            fitAndScroll(existing.term, existing.fitAddon, existing.shellId);
-            existing.term.focus();
+            const active = existing.shells[existing.activeIdx];
+            if (active) {
+              fitAndScroll(active.term, active.fitAddon, active.shellId);
+              active.term.focus();
+            }
           }
-          // Fit+scroll Claude terminal; reconnect RO only after scroll loop settles
           fitAndScroll(s.term, s.fitAddon, ptyId, showing ? () => {
             const tb = s.term.element?.closest(".terminal-body");
             if (tb) s.ro.observe(tb);
@@ -1887,66 +2050,53 @@
         return;
       }
 
-      // Create shell pty — pause Claude RO during setup
+      // First shell — create session structure + shell area DOM
       s.ro.disconnect();
-      const result = await window.api.shellCreate({ cwd: s.cwd, cols: s.term.cols, rows: 12 });
-      if (!result) {
-        const tb = s.term.element?.closest(".terminal-body");
-        if (tb) s.ro.observe(tb);
-        return;
-      }
+
+      const session = { shells: [], activeIdx: 0, ro: null };
+      shellSessions.set(ptyId, session);
 
       area.style.display = "flex";
       area.style.flexDirection = "column";
       area.style.height = "40%";
       area.innerHTML = `
         <div class="shell-divider" id="shell-divider-${ptyId}"></div>
-        <div class="shell-header">
-          <span>Shell — ${esc(s.cwd)}</span>
-          <button class="btn-subtle" style="font-size:10px;padding:1px 6px;" onclick="closeShellPane('${ptyId}')">Close</button>
-        </div>
-        <div class="shell-body" id="shell-container-${ptyId}"></div>
+        <div class="shell-tabs" id="shell-tabs-${ptyId}"></div>
+        <div id="shell-bodies-${ptyId}" style="flex:1;display:flex;flex-direction:column;overflow:hidden;"></div>
       `;
 
-      const term = new Terminal({
-        fontSize: 13,
-        fontFamily: '"SF Mono", "Cascadia Code", "Fira Code", monospace',
-        theme: getTermTheme(),
-        cursorBlink: true,
-        scrollback: 5000,
-      });
-      const fitAddon = new FitAddon.FitAddon();
-      term.loadAddon(fitAddon);
-      term.options.linkHandler = { activate: (e, uri) => { window.api.openExternal(uri); } };
-      term.onData(data => window.api.ptyInput(result.id, data));
+      const idx = await createShellInSession(ptyId, session, s);
+      if (idx == null) {
+        area.style.display = "none";
+        area.innerHTML = "";
+        shellSessions.delete(ptyId);
+        const tb = s.term.element?.closest(".terminal-body");
+        if (tb) s.ro.observe(tb);
+        return;
+      }
 
-      const shellId = result.id;
-      const shellEntry = { shellId, term, fitAddon, ro: null };
-      shellSessions.set(ptyId, shellEntry);
+      session.activeIdx = 0;
+      renderShellTabs(ptyId);
 
-      const container = document.getElementById(`shell-container-${ptyId}`);
-      term.open(container);
-      try { const gl = new WebglAddon.WebglAddon(); term.loadAddon(gl); } catch {}
-      fitAddon.fit();
-      window.api.ptyResize(shellId, term.cols, term.rows);
-      term.focus();
+      const active = session.shells[0];
+      active.fitAddon.fit();
+      window.api.ptyResize(active.shellId, active.term.cols, active.term.rows);
+      active.term.focus();
 
       const shellBtn = document.getElementById(`shell-toggle-${ptyId}`);
       if (shellBtn) { shellBtn.classList.add("active", "has-shell"); }
 
-      // Listen for shell data
-      const origHandler = window._shellDataHandlers || {};
-      window._shellDataHandlers = origHandler;
-      origHandler[shellId] = (data) => term.write(data);
+      // RO for active shell body
+      const container = document.getElementById(`shell-body-${active.shellId}`);
+      if (container) {
+        session.ro = new ResizeObserver(() => {
+          const cur = session.shells[session.activeIdx];
+          if (cur) { cur.fitAddon.fit(); window.api.ptyResize(cur.shellId, cur.term.cols, cur.term.rows); }
+        });
+        session.ro.observe(container);
+      }
 
-      // Fit on resize
-      shellEntry.ro = new ResizeObserver(() => {
-        fitAddon.fit();
-        window.api.ptyResize(shellId, term.cols, term.rows);
-      });
-      shellEntry.ro.observe(container);
-
-      // Fit+scroll Claude terminal after shell setup; reconnect RO only after scroll loop settles
+      // Fit+scroll Claude terminal; reconnect RO after scroll loop settles
       requestAnimationFrame(() => {
         fitAndScroll(s.term, s.fitAddon, ptyId, () => {
           const tb = s.term.element?.closest(".terminal-body");
@@ -1971,13 +2121,43 @@
           const onUp = () => {
             document.removeEventListener("mousemove", onMove);
             document.removeEventListener("mouseup", onUp);
-            fitAndScroll(term, fitAddon, shellId);
+            const cur = session.shells[session.activeIdx];
+            if (cur) fitAndScroll(cur.term, cur.fitAddon, cur.shellId);
             fitAndScroll(s.term, s.fitAddon, ptyId);
           };
           document.addEventListener("mousemove", onMove);
           document.addEventListener("mouseup", onUp);
         });
       }
+    }
+
+    function closeShellTab(ptyId, idx) {
+      const session = shellSessions.get(ptyId);
+      if (!session) return;
+      const sh = session.shells[idx];
+      if (!sh) return;
+
+      // Kill this shell pty
+      window.api.ptyKill(sh.shellId);
+      try { sh.term.dispose(); } catch {}
+      delete window._shellDataHandlers?.[sh.shellId];
+      const bodyEl = document.getElementById(`shell-body-${sh.shellId}`);
+      if (bodyEl) bodyEl.remove();
+
+      session.shells.splice(idx, 1);
+
+      // If no shells left, close the entire pane
+      if (session.shells.length === 0) {
+        closeShellPane(ptyId);
+        return;
+      }
+
+      // Adjust activeIdx
+      if (session.activeIdx >= session.shells.length) session.activeIdx = session.shells.length - 1;
+      else if (session.activeIdx > idx) session.activeIdx--;
+
+      renderShellTabs(ptyId);
+      switchShellTab(ptyId, session.activeIdx);
     }
 
     function closeShellPane(ptyId) {
