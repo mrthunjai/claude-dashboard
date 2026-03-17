@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Claude Dashboard</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@6.0.0/css/xterm.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/styles/github-dark-dimmed.min.css">
   <link rel="stylesheet" href="css/themes.css">
   <script>
@@ -1399,25 +1399,21 @@
     </div>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/xterm-addon-webgl@0.16.0/lib/xterm-addon-webgl.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@6.0.0/lib/xterm.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.11.0/lib/addon-fit.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-webgl@0.19.0/lib/addon-webgl.min.js"></script>
   <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js"></script>
   <script src="js/sidebar.js"></script>
   <script>
     // ── Theme ──────────────────────────────────
-    function fitAndScroll(term, fitAddon, ptyId, onComplete) {
+    // Pure layout: fit terminal to container and notify PTY of new size.
+    // Returns true if dimensions actually changed.
+    function fitTerminal(term, fitAddon, ptyId) {
+      const prevCols = term.cols, prevRows = term.rows;
       fitAddon.fit();
+      if (term.cols === prevCols && term.rows === prevRows) return false;
       if (ptyId) window.api.ptyResize(ptyId, term.cols, term.rows);
-      // xterm defers viewport sync over multiple rAFs after resize.
-      // Scroll to bottom each frame until the sync settles.
-      let frames = 0;
-      const scrollLoop = () => {
-        term.scrollToBottom();
-        if (++frames < 5) requestAnimationFrame(scrollLoop);
-        else if (onComplete) onComplete();
-      };
-      scrollLoop();
+      return true;
     }
 
     function getTermTheme() {
@@ -1762,7 +1758,6 @@
         </div>
         <div class="terminal-split" id="term-split">
           <div class="terminal-body" id="term-container"><div class="term-loading" id="term-loading"><span class="term-loading-spinner"></span> Starting session...</div></div>
-          <div id="shell-area-${id}" style="display:none;"></div>
         </div>
         <div class="pty-chat-wrap" id="pty-chat-wrap" style="display:none;">
           <div class="chat-view" id="pty-chat-view"></div>
@@ -1780,6 +1775,7 @@
             </div>
           </div>
         </div>
+        <div id="shell-area-${id}" style="display:none;"></div>
       `;
       const container = document.getElementById("term-container");
 
@@ -1810,8 +1806,7 @@
           } catch {}
         }
         requestAnimationFrame(async () => {
-          s.fitAddon.fit();
-          window.api.ptyResize(id, s.term.cols, s.term.rows);
+          fitTerminal(s.term, s.fitAddon, id);
           const replay = await window.api.ptyReplay(id);
           const loading = document.getElementById("term-loading");
           if (replay) {
@@ -1833,7 +1828,7 @@
         const loading = document.getElementById("term-loading");
         if (loading) loading.remove();
         requestAnimationFrame(() => {
-          fitAndScroll(s.term, s.fitAddon, id);
+          fitTerminal(s.term, s.fitAddon, id);
           if (!s.chatMode) s.term.focus();
         });
       }
@@ -1845,7 +1840,7 @@
           if (roTimer) cancelAnimationFrame(roTimer);
           roTimer = requestAnimationFrame(() => {
             roTimer = null;
-            try { fitAndScroll(s.term, s.fitAddon, id); } catch {}
+            try { fitTerminal(s.term, s.fitAddon, id); } catch {}
           });
         }
       });
@@ -1972,7 +1967,7 @@
         if (ptyChatRefreshTimer) { clearInterval(ptyChatRefreshTimer); ptyChatRefreshTimer = null; }
 
         requestAnimationFrame(() => {
-          fitAndScroll(s.term, s.fitAddon, id);
+          fitTerminal(s.term, s.fitAddon, id);
           s.term.focus();
         });
       }
@@ -2008,7 +2003,7 @@
       const active = session.shells[idx];
       if (session.ro) session.ro.disconnect();
       requestAnimationFrame(() => {
-        fitAndScroll(active.term, active.fitAddon, active.shellId);
+        fitTerminal(active.term, active.fitAddon, active.shellId);
         active.term.focus();
         const container = document.getElementById(`shell-body-${active.shellId}`);
         if (container) {
@@ -2092,14 +2087,15 @@
           if (showing) {
             const active = existing.shells[existing.activeIdx];
             if (active) {
-              fitAndScroll(active.term, active.fitAddon, active.shellId);
+              fitTerminal(active.term, active.fitAddon, active.shellId);
               active.term.focus();
             }
           }
-          fitAndScroll(s.term, s.fitAddon, ptyId, showing ? () => {
+          fitTerminal(s.term, s.fitAddon, ptyId);
+          if (showing) {
             const tb = s.term.element?.closest(".terminal-body");
             if (tb) s.ro.observe(tb);
-          } : undefined);
+          }
         });
         return;
       }
@@ -2150,12 +2146,11 @@
         session.ro.observe(container);
       }
 
-      // Fit+scroll Claude terminal; reconnect RO after scroll loop settles
+      // Fit Claude terminal; reconnect RO
       requestAnimationFrame(() => {
-        fitAndScroll(s.term, s.fitAddon, ptyId, () => {
-          const tb = s.term.element?.closest(".terminal-body");
-          if (tb) s.ro.observe(tb);
-        });
+        fitTerminal(s.term, s.fitAddon, ptyId);
+        const tb = s.term.element?.closest(".terminal-body");
+        if (tb) s.ro.observe(tb);
       });
 
       // Draggable divider
@@ -2163,10 +2158,10 @@
       if (divider) {
         divider.addEventListener("mousedown", (e) => {
           e.preventDefault();
-          const split = document.getElementById("term-split");
+          const panel = document.getElementById("terminal-panel");
           const startY = e.clientY;
           const startH = area.offsetHeight;
-          const totalH = split.offsetHeight;
+          const totalH = panel.offsetHeight;
           const onMove = (ev) => {
             const delta = startY - ev.clientY;
             const newH = Math.max(80, Math.min(totalH - 120, startH + delta));
@@ -2176,8 +2171,8 @@
             document.removeEventListener("mousemove", onMove);
             document.removeEventListener("mouseup", onUp);
             const cur = session.shells[session.activeIdx];
-            if (cur) fitAndScroll(cur.term, cur.fitAddon, cur.shellId);
-            fitAndScroll(s.term, s.fitAddon, ptyId);
+            if (cur) fitTerminal(cur.term, cur.fitAddon, cur.shellId);
+            fitTerminal(s.term, s.fitAddon, ptyId);
           };
           document.addEventListener("mousemove", onMove);
           document.addEventListener("mouseup", onUp);
@@ -2222,7 +2217,7 @@
       const btn = document.getElementById(`shell-toggle-${ptyId}`);
       if (btn) { btn.classList.remove("active", "has-shell"); }
       if (s) {
-        requestAnimationFrame(() => fitAndScroll(s.term, s.fitAddon, ptyId));
+        requestAnimationFrame(() => fitTerminal(s.term, s.fitAddon, ptyId));
       }
     }
 
