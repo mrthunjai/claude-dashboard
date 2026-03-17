@@ -134,6 +134,32 @@ function sendPtyData(id, data) {
   }
 }
 
+function showApprovalNotification(folderName, navigateTarget, title) {
+  if (!win || win.isDestroyed()) return;
+
+  // Only show system notification when app is NOT focused
+  // (when focused, the sidebar waiting badge is sufficient)
+  if (win.isFocused()) return;
+
+  if (!Notification.isSupported()) return;
+  const label = title ? `${folderName} — ${title}` : (folderName || "Session");
+  const n = new Notification({
+    title: "Claude Dashboard",
+    body: `✻ ${label}\nClaude is waiting for your input`,
+    silent: true,
+  });
+  n.on("click", () => {
+    if (!win || win.isDestroyed()) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+    setTimeout(() => {
+      win.webContents.send("navigate", navigateTarget);
+    }, 100);
+  });
+  n.show();
+}
+
 // ── Session Monitor ──────────────────────────────────────────
 
 const sessions = new Map();
@@ -432,17 +458,7 @@ function parseLines(session, lines, { notify = true } = {}) {
 
   if (notify && session.waitingApproval && !prevWaiting) {
     broadcast({ type: "needs_approval", sessionId: session.id, detail: session.approvalDetail, folder: session.folderName });
-    if (Notification.isSupported()) {
-      const n = new Notification({ title: "Claude Dashboard", body: `✻ ${session.folderName || "Session"}\nClaude is waiting for your input`, silent: true });
-      n.on("click", () => {
-        if (win && !win.isDestroyed()) {
-          win.show();
-          win.focus();
-          win.webContents.send("navigate", { type: "session", id: session.id });
-        }
-      });
-      n.show();
-    }
+    showApprovalNotification(session.folderName, { type: "session", id: session.id }, session.title);
   }
 }
 
@@ -670,7 +686,7 @@ function createInteractiveResume(sessionId, cols = 120, rows = 24, yolo = false)
   ptyProcess.onData((data) => {
     kittyProxy(data);
     instance.scrollback = (instance.scrollback + data).slice(-100000);
-    instance.outputBuffer = (instance.outputBuffer + data).slice(-1000);
+    instance.outputBuffer = (instance.outputBuffer + data).slice(-5000);
     sendPtyData(id, data);
     if (!approvalTimer) {
       approvalTimer = setTimeout(() => { approvalTimer = null; checkPtyApproval(instance); }, 200);
@@ -725,7 +741,7 @@ function createInteractive(cwd, cols = 120, rows = 24, yolo = false) {
   ptyProcess.onData((data) => {
     kittyProxy(data);
     instance.scrollback = (instance.scrollback + data).slice(-100000);
-    instance.outputBuffer = (instance.outputBuffer + data).slice(-1000);
+    instance.outputBuffer = (instance.outputBuffer + data).slice(-5000);
     sendPtyData(id, data);
     if (!approvalTimer) {
       approvalTimer = setTimeout(() => { approvalTimer = null; checkPtyApproval(instance); }, 200);
@@ -748,7 +764,10 @@ function createInteractive(cwd, cols = 120, rows = 24, yolo = false) {
 
 function checkPtyApproval(instance) {
   const out = stripAnsi(instance.outputBuffer);
-  const isApproval = /Do you want to proceed|Esc to cancel/.test(out);
+  // Claude Code's TUI uses cursor positioning; after stripping ANSI,
+  // words can be concatenated without spaces (e.g. "Doyouwanttoproceed?")
+  const outNoSpaces = out.replace(/\s+/g, "").toLowerCase();
+  const isApproval = /doyouwanttoproceed|esctocancel|thiscommandrequiresapproval|allowreadingfrom/i.test(outNoSpaces);
   if (isApproval && !instance.waitingApproval) {
     instance.waitingApproval = true;
     instance.activity = "waiting";
@@ -756,17 +775,7 @@ function checkPtyApproval(instance) {
       lastMessage: instance.lastMessage, lastTool: instance.lastTool,
       waitingApproval: true, approvalDetail: instance.approvalDetail || (instance.lastTool ? `${instance.lastTool.name}(${instance.lastTool.input || ""})` : ""),
       gitBranch: instance.gitBranch, model: instance.model });
-    if (Notification.isSupported()) {
-      const n = new Notification({ title: "Claude Dashboard", body: `✻ ${instance.folderName || "Session"}\nClaude is waiting for your input`, silent: true });
-      n.on("click", () => {
-        if (win && !win.isDestroyed()) {
-          win.show();
-          win.focus();
-          win.webContents.send("navigate", { type: "pty", id: instance.id });
-        }
-      });
-      n.show();
-    }
+    showApprovalNotification(instance.folderName, { type: "pty", id: instance.id }, instance.title || titleCache[instance.sessionUuid]?.title);
   } else if (!isApproval && instance.waitingApproval) {
     instance.waitingApproval = false;
     instance.activity = "thinking";
@@ -811,7 +820,8 @@ function watchInteractiveJsonl(instance) {
 
       if (!tmp.waitingApproval && instance.outputBuffer) {
         const out = stripAnsi(instance.outputBuffer);
-        if (/Do you want to proceed|Esc to cancel/.test(out)) {
+        const outNoSpaces = out.replace(/\s+/g, "").toLowerCase();
+        if (/doyouwanttoproceed|esctocancel|thiscommandrequiresapproval|allowreadingfrom/i.test(outNoSpaces)) {
           tmp.waitingApproval = true;
           tmp.activity = "waiting";
           if (!tmp.approvalDetail && instance.lastTool) {
@@ -860,17 +870,7 @@ function watchInteractiveJsonl(instance) {
           enqueueTitleGeneration(instance.sessionUuid, jsonlPath);
         }
       }
-      if (becameWaiting && Notification.isSupported()) {
-        const n = new Notification({ title: "Claude Dashboard", body: `✻ ${instance.folderName || "Session"}\nClaude is waiting for your input`, silent: true });
-        n.on("click", () => {
-          if (win && !win.isDestroyed()) {
-            win.show();
-            win.focus();
-            win.webContents.send("navigate", { type: "pty", id: instance.id });
-          }
-        });
-        n.show();
-      }
+      // Notification for interactive approval is handled by checkPtyApproval — not duplicated here
 
       if (changed) {
         broadcast({ type: "pty_status", id: instance.id, activity: tmp.activity,

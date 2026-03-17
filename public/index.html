@@ -2719,9 +2719,9 @@
 
     function render() {
       // Interactive section
-      const iList = [...interactiveSessions.values()].filter(s =>
-        !searchQuery || matchesSearch(s)
-      );
+      const iList = [...interactiveSessions.values()]
+        .filter(s => !searchQuery || matchesSearch(s))
+        .sort((a, b) => (b.waitingApproval ? 1 : 0) - (a.waitingApproval ? 1 : 0));
       document.getElementById("interactive-section").innerHTML =
         renderGroupedSection("interactive", "Interactive", iList, renderInteractiveCard);
 
