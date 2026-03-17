@@ -182,11 +182,14 @@ function scanForSessions() {
         const ageMs = Date.now() - stat.mtimeMs;
         if (ageMs > sessionMaxAgeDays * 24 * 60 * 60 * 1000) continue;
 
-        if (!sessions.has(sessionId) && !dismissedIds.has(sessionId) && !interactiveSessionIds.has(sessionId)) {
+        if (!sessions.has(sessionId) && !interactiveSessionIds.has(sessionId)) {
           const session = createSession(sessionId, filePath, dir, stat);
           if (!session.lastMessage && !session.lastTool && stat.size < 5000) continue;
+          if (dismissedIds.has(sessionId)) {
+            session.dismissed = true;
+          }
           sessions.set(sessionId, session);
-          watchSession(session);
+          if (!session.dismissed) watchSession(session);
           broadcast({ type: "session_added", session: serializeSession(session) });
         }
       }
@@ -570,7 +573,7 @@ function reloadSessions() {
     if (session.watcher) session.watcher.close();
   }
   sessions.clear();
-  dismissedIds.clear();
+  // Don't clear dismissedIds — dismissed sessions stay dismissed across reloads
   broadcast({ type: "sessions_cleared" });
   scanForSessions();
 }

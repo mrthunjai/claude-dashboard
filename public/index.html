@@ -492,6 +492,42 @@
       overflow: hidden;
       position: relative;
     }
+    .scroll-bottom-btn {
+      position: absolute;
+      bottom: 12px;
+      right: 16px;
+      z-index: 10;
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-muted);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(6px);
+      transition: opacity 0.2s, transform 0.2s, color 0.15s, border-color 0.15s;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+    .scroll-bottom-btn.visible {
+      opacity: 0.7;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+    .scroll-bottom-btn:hover {
+      opacity: 1;
+      color: var(--text-dim);
+      border-color: var(--text-muted);
+    }
+    .scroll-bottom-btn svg {
+      width: 14px;
+      height: 14px;
+    }
     .terminal-split {
       display: flex;
       flex-direction: column;
@@ -1816,6 +1852,24 @@
       const termBody = s.term.element?.closest(".terminal-body") || container;
       s.ro.observe(termBody);
 
+      // Scroll-to-bottom button
+      if (!termBody.querySelector(".scroll-bottom-btn")) {
+        const btn = document.createElement("button");
+        btn.className = "scroll-bottom-btn";
+        btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
+        btn.onclick = () => { s.term.scrollToBottom(); s.term.focus(); };
+        termBody.appendChild(btn);
+
+        // Show/hide based on scroll position
+        const viewport = termBody.querySelector(".xterm-viewport");
+        if (viewport) {
+          viewport.addEventListener("scroll", () => {
+            const gap = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
+            btn.classList.toggle("visible", gap > 50);
+          });
+        }
+      }
+
       // If previously in chat mode, switch back to it
       if (s.chatMode) {
         requestAnimationFrame(() => switchPtyMode(id, "chat"));
@@ -1882,14 +1936,14 @@
       if (!s) return;
       s.chatMode = (mode === "chat");
 
-      const termContainer = document.getElementById("term-container");
+      const termSplit = document.getElementById("term-split");
       const chatWrap = document.getElementById("pty-chat-wrap");
       const btnTerminal = document.getElementById(`mode-terminal-${id}`);
       const btnChat = document.getElementById(`mode-chat-${id}`);
-      if (!termContainer || !chatWrap) return;
+      if (!termSplit || !chatWrap) return;
 
       if (mode === "chat") {
-        termContainer.style.display = "none";
+        termSplit.style.display = "none";
         chatWrap.style.display = "flex";
         if (btnTerminal) btnTerminal.classList.remove("active");
         if (btnChat) btnChat.classList.add("active");
@@ -1911,7 +1965,7 @@
         if (ta) ta.focus();
       } else {
         chatWrap.style.display = "none";
-        termContainer.style.display = "";
+        termSplit.style.display = "";
         if (btnChat) btnChat.classList.remove("active");
         if (btnTerminal) btnTerminal.classList.add("active");
 
@@ -3098,10 +3152,46 @@
         dropZone.style.borderColor = "var(--border)";
         dropZone.style.background = "";
         const file = e.dataTransfer.files[0];
-        if (file && file.path) {
-          document.getElementById("cwd-input").value = file.path;
+        if (file) {
+          const p = window.api.getPathForFile(file);
+          if (p) document.getElementById("cwd-input").value = p;
         }
       });
+    }
+
+    // Drag & drop files onto terminal → paste escaped path
+    // Use capture phase so xterm.js doesn't swallow the events
+    {
+      const panel = document.getElementById("terminal-panel");
+      panel.addEventListener("dragover", (e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; }, true);
+      panel.addEventListener("drop", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const file = e.dataTransfer.files[0];
+        if (!file) return;
+        const filePath = window.api.getPathForFile(file);
+        if (!filePath) return;
+        // Escape spaces and special chars for shell
+        const escaped = filePath.replace(/([ ()&;'"`$!#\\])/g, "\\$1");
+        // Find which terminal to type into: shell body or Claude terminal
+        const target = e.target.closest(".shell-body, .terminal-body");
+        if (target && target.classList.contains("shell-body")) {
+          for (const [ptyId, session] of shellSessions) {
+            const active = session.shells[session.activeIdx];
+            if (active && document.getElementById(`shell-body-${active.shellId}`) === target) {
+              window.api.ptyInput(active.shellId, escaped);
+              active.term.focus();
+              return;
+            }
+          }
+        }
+        // Default: paste into Claude terminal
+        if (selectedPty) {
+          window.api.ptyInput(selectedPty, escaped);
+          const s = interactiveSessions.get(selectedPty);
+          if (s) s.term.focus();
+        }
+      }, true);
     }
 
     async function launchInstance() {

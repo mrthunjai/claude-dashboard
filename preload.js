@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require("electron");
+const { contextBridge, ipcRenderer, webUtils } = require("electron");
 
 contextBridge.exposeInMainWorld("api", {
   // Request/response
@@ -17,6 +17,9 @@ contextBridge.exposeInMainWorld("api", {
   // Shell
   openExternal: (url) => ipcRenderer.invoke("open_external", url),
   shellCreate: (opts) => ipcRenderer.invoke("shell_create", opts),
+
+  // Utilities
+  getPathForFile: (file) => webUtils.getPathForFile(file),
 
   // Fire-and-forget
   dismiss: (id) => ipcRenderer.send("dismiss", id),
