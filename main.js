@@ -767,7 +767,7 @@ function checkPtyApproval(instance) {
   // Claude Code's TUI uses cursor positioning; after stripping ANSI,
   // words can be concatenated without spaces (e.g. "Doyouwanttoproceed?")
   const outNoSpaces = out.replace(/\s+/g, "").toLowerCase();
-  const isApproval = /doyouwanttoproceed|esctocancel|thiscommandrequiresapproval|allowreadingfrom/i.test(outNoSpaces);
+  const isApproval = /doyouwanttoproceed|doyouwanttomakethisedit|thiscommandrequiresapproval/.test(outNoSpaces);
   if (isApproval && !instance.waitingApproval) {
     instance.waitingApproval = true;
     instance.activity = "waiting";
@@ -821,7 +821,7 @@ function watchInteractiveJsonl(instance) {
       if (!tmp.waitingApproval && instance.outputBuffer) {
         const out = stripAnsi(instance.outputBuffer);
         const outNoSpaces = out.replace(/\s+/g, "").toLowerCase();
-        if (/doyouwanttoproceed|esctocancel|thiscommandrequiresapproval|allowreadingfrom/i.test(outNoSpaces)) {
+        if (/doyouwanttoproceed|doyouwanttomakethisedit|thiscommandrequiresapproval/.test(outNoSpaces)) {
           tmp.waitingApproval = true;
           tmp.activity = "waiting";
           if (!tmp.approvalDetail && instance.lastTool) {
