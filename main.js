@@ -698,7 +698,7 @@ function createInteractiveResume(sessionId, cols = 120, rows = 24, yolo = false)
     sessionUuid: sessionId, status: "running", scrollback: "", outputBuffer: "",
     waitingApproval: false, activity: "idle", lastMessage: "", lastTool: null,
     gitBranch: session.gitBranch || "", model: session.model || "",
-    approvalDetail: "", resumedFrom: sessionId,
+    approvalDetail: "", resumedFrom: sessionId, yolo,
   };
 
   const kittyProxy = setupKittyKeyboardProxy(ptyProcess);
@@ -714,9 +714,9 @@ function createInteractiveResume(sessionId, cols = 120, rows = 24, yolo = false)
   });
 
   ptyProcess.onExit(({ exitCode }) => {
-    instance.status = "exited";
     if (approvalTimer) clearTimeout(approvalTimer);
-    // Only broadcast if not already removed by removeInteractive
+    if (instance.pty !== ptyProcess) return; // swapped by yolo toggle
+    instance.status = "exited";
     if (interactive.has(id)) {
       interactiveSessionIds.delete(sessionId);
       broadcast({ type: "pty_exited", id, code: exitCode });
@@ -753,7 +753,7 @@ function createInteractive(cwd, cols = 120, rows = 24, yolo = false) {
     id, pty: ptyProcess, cwd, folderName, sessionUuid,
     status: "running", scrollback: "", outputBuffer: "",
     waitingApproval: false, activity: "idle", lastMessage: "", lastTool: null,
-    gitBranch: "", model: "", approvalDetail: "",
+    gitBranch: "", model: "", approvalDetail: "", yolo,
   };
 
   const kittyProxy = setupKittyKeyboardProxy(ptyProcess);
@@ -769,8 +769,9 @@ function createInteractive(cwd, cols = 120, rows = 24, yolo = false) {
   });
 
   ptyProcess.onExit(({ exitCode }) => {
-    instance.status = "exited";
     if (approvalTimer) clearTimeout(approvalTimer);
+    if (instance.pty !== ptyProcess) return; // swapped by yolo toggle
+    instance.status = "exited";
     if (interactive.has(id)) {
       interactiveSessionIds.delete(sessionUuid);
       broadcast({ type: "pty_exited", id, code: exitCode });
@@ -1169,13 +1170,73 @@ function setupIPC() {
 
   ipcMain.handle("pty_create", (_, { cwd, cols, rows, yolo }) => {
     const inst = createInteractive(cwd, cols, rows, yolo);
-    return { id: inst.id, cwd: inst.cwd, folderName: inst.folderName };
+    return { id: inst.id, cwd: inst.cwd, folderName: inst.folderName, yolo: !!yolo };
   });
 
   ipcMain.handle("pty_resume", (_, { sessionId, cols, rows, yolo }) => {
     const inst = createInteractiveResume(sessionId, cols, rows, yolo);
     if (!inst) throw new Error("Session not found");
-    return { id: inst.id, cwd: inst.cwd, folderName: inst.folderName };
+    return { id: inst.id, cwd: inst.cwd, folderName: inst.folderName, yolo: !!yolo };
+  });
+
+  ipcMain.handle("pty_toggle_yolo", (_, ptyId) => {
+    const inst = interactive.get(ptyId);
+    if (!inst || !inst.sessionUuid) return null;
+    const newYolo = !inst.yolo;
+    const sessionId = inst.sessionUuid;
+    const cols = inst.pty.cols || 120;
+    const rows = inst.pty.rows || 24;
+
+    // Bump generation so old onExit/onData handlers become no-ops
+    inst._gen = (inst._gen || 0) + 1;
+    const gen = inst._gen;
+    const oldPty = inst.pty;
+
+    // Spawn new pty with toggled yolo flag
+    const args = ["--resume", sessionId];
+    if (newYolo) args.push("--dangerously-skip-permissions");
+    const ptyProcess = pty.spawn(CLAUDE_PATH, args, {
+      name: "xterm-256color", cols, rows,
+      cwd: fs.existsSync(inst.cwd) ? inst.cwd : process.env.HOME,
+      env: CLEAN_ENV,
+    });
+
+    // Update instance in-place — same id, new pty process
+    inst.pty = ptyProcess;
+    inst.yolo = newYolo;
+    inst.status = "running";
+    inst.scrollback = "";
+    inst.outputBuffer = "";
+    inst.waitingApproval = false;
+    inst.activity = "idle";
+
+    // Kill old pty after swapping (old onExit will see stale gen)
+    try { oldPty.kill(); } catch {}
+    setTimeout(() => { try { oldPty.kill("SIGKILL"); } catch {} }, 500);
+
+    const kittyProxy = setupKittyKeyboardProxy(ptyProcess);
+    let approvalTimer = null;
+    ptyProcess.onData((data) => {
+      if (inst._gen !== gen) return; // stale handler
+      kittyProxy(data);
+      inst.scrollback = (inst.scrollback + data).slice(-100000);
+      inst.outputBuffer = (inst.outputBuffer + data).slice(-5000);
+      sendPtyData(ptyId, data);
+      if (!approvalTimer) {
+        approvalTimer = setTimeout(() => { approvalTimer = null; checkPtyApproval(inst); }, 200);
+      }
+    });
+    ptyProcess.onExit(({ exitCode }) => {
+      if (approvalTimer) clearTimeout(approvalTimer);
+      if (inst._gen !== gen) return; // stale handler from a previous toggle
+      inst.status = "exited";
+      if (interactive.has(ptyId)) {
+        interactiveSessionIds.delete(sessionId);
+        broadcast({ type: "pty_exited", id: ptyId, code: exitCode });
+      }
+    });
+    watchInteractiveJsonl(inst);
+    return { yolo: newYolo };
   });
 
   ipcMain.handle("pty_replay", (_, id) => {

@@ -1814,6 +1814,7 @@
         model: existing?.model || "",
         approvalDetail: existing?.approvalDetail || "",
         title: existing?.title || "",
+        yolo: existing?.yolo || false,
         attached: false, ro: null, chatMode: false,
       });
     }
@@ -1826,12 +1827,17 @@
       const s = interactiveSessions.get(id);
       if (!s) return;
 
-      // Stash any visible terminal into the hidden holder before wiping the panel
+      // Stash any visible terminal + shell area into the hidden holder before wiping the panel
       const holder = document.getElementById("term-holder");
       for (const [otherId, other] of interactiveSessions) {
         if (otherId !== id && other.attached && other.term.element) {
           const wrap = other.term.element.closest(".terminal-body") || other.term.element.parentElement;
           if (wrap) holder.appendChild(wrap);
+        }
+        // Also stash shell area if it exists
+        if (otherId !== id) {
+          const shellArea = document.getElementById(`shell-area-${otherId}`);
+          if (shellArea) holder.appendChild(shellArea);
         }
         if (otherId !== id && other.ro) other.ro.disconnect();
       }
@@ -1844,6 +1850,9 @@
             <span class="folder">${esc(s.cwd)}</span>
           </div>
           <div class="terminal-header-right">
+            <span class="skip-perms-toggle compact${s.yolo ? ' active' : ''}" id="yolo-toggle-${id}" onclick="restartWithYolo('${id}')" title="Toggle --dangerously-skip-permissions (restarts session)">
+              <span class="sp-track"><span class="sp-thumb"></span></span><span class="sp-label">Skip perms</span>
+            </span>
             <div class="mode-toggle">
               <button class="mode-btn active" id="mode-terminal-${id}" onclick="switchPtyMode('${id}','terminal')">Terminal</button>
               <button class="mode-btn" id="mode-chat-${id}" onclick="switchPtyMode('${id}','chat')">Chat</button>
@@ -1923,9 +1932,24 @@
         }
         const loading = document.getElementById("term-loading");
         if (loading) loading.remove();
+
+        // Restore stashed shell area — remove fresh empty one, append stashed
+        const stashedShell = holder.querySelector(`#shell-area-${id}`);
+        if (stashedShell) {
+          const freshShell = panel.querySelector(`#shell-area-${id}`);
+          if (freshShell) freshShell.remove();
+          panel.appendChild(stashedShell);
+        }
+
         requestAnimationFrame(() => {
           fitTerminal(s.term, s.fitAddon, id);
           if (!s.chatMode) s.term.focus();
+          // Refit active shell terminal if visible
+          const sh = shellSessions.get(id);
+          if (sh && stashedShell && stashedShell.style.display !== "none") {
+            const active = sh.shells[sh.activeIdx];
+            if (active) fitTerminal(active.term, active.fitAddon, active.shellId);
+          }
         });
       }
 
@@ -1961,12 +1985,37 @@
         }
       }
 
+      // Restore shell button state if shells exist
+      const shellSession = shellSessions.get(id);
+      if (shellSession && shellSession.shells.length > 0) {
+        const shellBtn = document.getElementById(`shell-toggle-${id}`);
+        const shellArea = document.getElementById(`shell-area-${id}`);
+        if (shellBtn) {
+          shellBtn.classList.add("has-shell");
+          if (shellArea && shellArea.style.display !== "none") shellBtn.classList.add("active");
+        }
+      }
+
       // If previously in chat mode, switch back to it
       if (s.chatMode) {
         requestAnimationFrame(() => switchPtyMode(id, "chat"));
       }
 
       render();
+    }
+
+    async function restartWithYolo(id) {
+      const s = interactiveSessions.get(id);
+      if (!s) return;
+      const toggle = document.getElementById(`yolo-toggle-${id}`);
+      // Backend kills old pty, spawns new one with toggled yolo, same pty id
+      const result = await window.api.ptyToggleYolo(id);
+      if (!result) return;
+      // Clear terminal and show new session output
+      s.term.clear();
+      s.term.write("\r\n\x1b[2m── Restarting " + (result.yolo ? "with" : "without") + " --dangerously-skip-permissions ──\x1b[0m\r\n\r\n");
+      // Update toggle visual
+      if (toggle) toggle.classList.toggle("active", result.yolo);
     }
 
     function killPty(id) {
@@ -2427,13 +2476,15 @@
       const s = monitored.get(id);
       if (!s) return;
 
-      // Stash any visible terminal into holder before wiping panel
+      // Stash any visible terminal + shell area into holder before wiping panel
       const holder = document.getElementById("term-holder");
-      for (const [, other] of interactiveSessions) {
+      for (const [otherId, other] of interactiveSessions) {
         if (other.attached && other.term.element) {
           const wrap = other.term.element.closest(".terminal-body");
           if (wrap) holder.appendChild(wrap);
         }
+        const shellArea = document.getElementById(`shell-area-${otherId}`);
+        if (shellArea) holder.appendChild(shellArea);
         if (other.ro) other.ro.disconnect();
       }
 
@@ -3298,7 +3349,7 @@
       closeModal();
       try {
         const result = await window.api.ptyCreate({ cwd, yolo });
-        addInteractive(result.id, result.cwd, result.folderName);
+        addInteractive(result.id, result.cwd, result.folderName, { yolo: result.yolo });
         selectPty(result.id);
         render();
       } catch (err) {
