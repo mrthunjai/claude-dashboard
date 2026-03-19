@@ -134,11 +134,31 @@ function sendPtyData(id, data) {
   }
 }
 
+// ── Notification Sound ────────────────────────────────────────
+const SOUND_CONFIG_PATH = path.join(process.env.HOME, ".claude", "dashboard-sound.json");
+let notifSoundPath = "";
+try {
+  const cfg = JSON.parse(fs.readFileSync(SOUND_CONFIG_PATH, "utf-8"));
+  notifSoundPath = cfg.path || "";
+  if (notifSoundPath && !fs.existsSync(notifSoundPath)) notifSoundPath = "";
+} catch {}
+
+function saveSoundConfig() {
+  try { fs.writeFileSync(SOUND_CONFIG_PATH, JSON.stringify({ path: notifSoundPath })); } catch {}
+}
+
+function playNotifSound() {
+  if (!notifSoundPath) return;
+  try { spawn("afplay", [notifSoundPath], { stdio: "ignore", detached: true }).unref(); } catch {}
+}
+
 function showApprovalNotification(folderName, navigateTarget, title) {
   if (!win || win.isDestroyed()) return;
 
+  // Play sound regardless of focus state
+  playNotifSound();
+
   // Only show system notification when app is NOT focused
-  // (when focused, the sidebar waiting badge is sufficient)
   if (win.isFocused()) return;
 
   if (!Notification.isSupported()) return;
@@ -1045,6 +1065,29 @@ function setupIPC() {
     if (typeof url === "string" && (url.startsWith("http://") || url.startsWith("https://"))) {
       await shell.openExternal(url);
     }
+  });
+
+  // Notification sound
+  ipcMain.handle("get_sound", () => notifSoundPath);
+  ipcMain.handle("pick_sound", async () => {
+    const result = await dialog.showOpenDialog(win, {
+      properties: ["openFile"],
+      title: "Choose notification sound",
+      filters: [{ name: "Audio", extensions: ["mp3", "wav", "ogg", "m4a", "aiff"] }],
+    });
+    if (result.canceled || result.filePaths.length === 0) return null;
+    notifSoundPath = result.filePaths[0];
+    saveSoundConfig();
+    return notifSoundPath;
+  });
+  ipcMain.handle("clear_sound", () => {
+    notifSoundPath = "";
+    saveSoundConfig();
+    return "";
+  });
+  ipcMain.handle("test_sound", () => {
+    playNotifSound();
+    return true;
   });
 
   ipcMain.handle("shell_create", (_, { cwd, cols, rows }) => {

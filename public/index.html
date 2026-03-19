@@ -94,6 +94,60 @@
 
     .btn-subtle:hover { background: var(--tint-8); color: var(--text); }
     .btn-subtle.active { background: var(--accent-15); color: var(--purple); border-color: var(--accent-25); }
+
+    /* ── Sound Popover ───────────────────── */
+    .sound-popover {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      position: absolute;
+      top: 100%;
+      right: 0;
+      margin-top: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      min-width: 200px;
+      z-index: 200;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+    }
+    .sound-popover-label {
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--text-muted);
+    }
+    .sound-file-name {
+      font-size: 11px;
+      color: var(--text-dim);
+      font-family: "SF Mono", "Cascadia Code", monospace;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 180px;
+    }
+    .sound-actions {
+      display: flex;
+      gap: 6px;
+    }
+    .sound-actions button {
+      flex: 1;
+      padding: 4px 8px;
+      font-size: 11px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--tint-4);
+      color: var(--text-dim);
+      cursor: pointer;
+      transition: all 0.1s;
+    }
+    .sound-actions button:hover {
+      background: var(--tint-8);
+      color: var(--text);
+    }
+
     @keyframes shell-pulse {
       0%, 100% { opacity: 1; }
       50% { opacity: 0.35; }
@@ -1335,6 +1389,18 @@
         <option value="30">Last 30 days</option>
       </select>
       <button class="btn-subtle" onclick="window.api.reload()" title="Reload sessions" style="padding:5px 8px;line-height:1;display:flex;align-items:center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></button>
+      <span style="position:relative;">
+        <button class="btn-subtle" id="sound-btn" title="Notification sound" style="padding:5px 8px;line-height:1;display:flex;align-items:center;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.08"/></svg></button>
+        <div class="sound-popover" id="sound-popover">
+          <div class="sound-popover-label">Notification Sound</div>
+          <div class="sound-file-name" id="sound-file-label">No sound set</div>
+          <div class="sound-actions">
+            <button id="sound-pick">Choose...</button>
+            <button id="sound-test" style="display:none;">Test</button>
+            <button id="sound-clear" style="display:none;">Remove</button>
+          </div>
+        </div>
+      </span>
       <button class="btn-subtle" onclick="toggleShortcutsHelp()" title="Keyboard shortcuts (?)" style="padding:5px 8px;line-height:1;display:flex;align-items:center;font-size:13px;">?</button>
       <button class="btn-primary" onclick="openModal()">+ New Instance</button>
     </div>
@@ -1414,6 +1480,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-webgl@0.19.0/lib/addon-webgl.min.js"></script>
   <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build/highlight.min.js"></script>
   <script src="js/sidebar.js"></script>
+  <script src="js/notification-sound.js"></script>
   <script>
     // ── Theme ──────────────────────────────────
     // Pure layout: fit terminal to container and notify PTY of new size.

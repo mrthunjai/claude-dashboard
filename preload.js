@@ -18,6 +18,12 @@ contextBridge.exposeInMainWorld("api", {
   openExternal: (url) => ipcRenderer.invoke("open_external", url),
   shellCreate: (opts) => ipcRenderer.invoke("shell_create", opts),
 
+  // Notification sound
+  getSound: () => ipcRenderer.invoke("get_sound"),
+  pickSound: () => ipcRenderer.invoke("pick_sound"),
+  clearSound: () => ipcRenderer.invoke("clear_sound"),
+  testSound: () => ipcRenderer.invoke("test_sound"),
+
   // Utilities
   getPathForFile: (file) => webUtils.getPathForFile(file),
 
