@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld("api", {
   restore: (id) => ipcRenderer.send("restore", id),
   reload: () => ipcRenderer.send("reload"),
   setMaxAge: (days) => ipcRenderer.send("set_max_age", days),
+  setShowHeadless: (val) => ipcRenderer.send("set_show_headless", val),
   ptyToggleYolo: (id) => ipcRenderer.invoke("pty_toggle_yolo", id),
   ptyInput: (id, data) => ipcRenderer.send("pty_input", { id, data }),
   ptyResize: (id, cols, rows) => ipcRenderer.send("pty_resize", { id, cols, rows }),

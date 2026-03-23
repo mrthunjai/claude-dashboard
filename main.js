@@ -185,6 +185,7 @@ function showApprovalNotification(folderName, navigateTarget, title) {
 const sessions = new Map();
 const dismissedIds = new Set();
 let sessionMaxAgeDays = 1;
+let showHeadless = false;
 
 function stripAnsi(str) {
   return str
@@ -231,6 +232,7 @@ function scanForSessions() {
         if (!sessions.has(sessionId) && !interactiveSessionIds.has(sessionId)) {
           const session = createSession(sessionId, filePath, dir, stat);
           if (!session.lastMessage && !session.lastTool && stat.size < 5000) continue;
+          if (session.headless && !showHeadless) continue;
           if (dismissedIds.has(sessionId)) {
             session.dismissed = true;
           }
@@ -292,16 +294,19 @@ function scanForSessions() {
 }
 
 function getSessionMeta(filePath) {
-  const meta = { cwd: null, firstPrompt: null };
+  const meta = { cwd: null, firstPrompt: null, headless: false };
   try {
     const fd = fs.openSync(filePath, "r");
     const buffer = Buffer.alloc(Math.min(fs.statSync(filePath).size, 12000));
     fs.readSync(fd, buffer, 0, buffer.length, 0);
     fs.closeSync(fd);
     const lines = buffer.toString("utf-8").split("\n");
+    let firstEntry = true;
     for (const line of lines) {
       try {
         const entry = JSON.parse(line);
+        if (firstEntry && entry.type === "queue-operation") meta.headless = true;
+        firstEntry = false;
         if (!meta.cwd && entry.cwd) meta.cwd = entry.cwd;
         if (!meta.firstPrompt && entry.message?.role === "user" && entry.message?.content) {
           const text = typeof entry.message.content === "string"
@@ -354,7 +359,7 @@ function createSession(sessionId, filePath, projectKey, stat) {
     waitingApproval: false, approvalDetail: "", gitBranch: "", model: "",
     lastPrompt: meta.firstPrompt || "",
     startedAt: stat.birthtimeMs || stat.ctimeMs, lastUpdate: stat.mtimeMs,
-    fileSize: stat.size, watcher: null,
+    fileSize: stat.size, watcher: null, headless: meta.headless,
   };
   parseTranscript(session);
   // Title: load from cache (generation queued in batch after scan)
@@ -578,6 +583,7 @@ function serializeSession(s) {
     title: s.title || titleCache[s.id] || "",
     startedAt: s.startedAt, lastUpdate: s.lastUpdate, dismissed: s.dismissed || false,
     subActivity: s.subActivity || null, subTool: s.subTool || null,
+    headless: s.headless || false,
   };
 }
 
@@ -1248,6 +1254,10 @@ function setupIPC() {
   ipcMain.on("dismiss", (_, id) => dismissSession(id));
   ipcMain.on("restore", (_, id) => restoreSession(id));
   ipcMain.on("reload", () => reloadSessions());
+  ipcMain.on("set_show_headless", (_, val) => {
+    showHeadless = val;
+    reloadSessions();
+  });
   ipcMain.on("set_max_age", (_, days) => {
     sessionMaxAgeDays = days;
     reloadSessions();
