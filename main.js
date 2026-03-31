@@ -610,12 +610,13 @@ function parseLines(session, lines, { notify = true } = {}) {
           session.waitingApproval = true;
           session.activity = "waiting";
           session.approvalDetail = `${lastBlock.name}(${summarizeToolInput(lastBlock.name, lastBlock.input)})`;
-        } else if (lastBlock?.type === "text" && staleMs > 5000) {
+        } else if (lastBlock?.type === "text" && staleMs > 3000) {
           session.activity = "idle";
         }
       }
     }
-    if (staleMs > 120000) session.activity = "idle";
+    // General fallback: if nothing has changed for 8s, session is idle
+    if (staleMs > 8000 && session.activity !== "waiting") session.activity = "idle";
   } catch {}
 
   if (notify && session.waitingApproval && !prevWaiting) {
@@ -1073,6 +1074,22 @@ function checkPtyApproval(instance) {
       waitingApproval: false, approvalDetail: "",
       gitBranch: instance.gitBranch, model: instance.model });
   }
+
+  // Idle detection: if output buffer ends with prompt-like pattern, Claude is waiting for input
+  if (!isApproval && !instance.waitingApproval && instance.activity !== "idle") {
+    // Claude Code shows ❯ or > prompt when idle. After stripping, look for prompt at end.
+    const trimmed = out.trim();
+    const lastLine = trimmed.split("\n").pop()?.trim() || "";
+    // Claude Code's idle prompt: just "❯" or ">" at end, or empty with no recent tool activity
+    const looksIdle = /^[❯>›]\s*$/.test(lastLine) || /[❯>›]\s*$/.test(lastLine);
+    if (looksIdle) {
+      instance.activity = "idle";
+      broadcast({ type: "pty_status", id: instance.id, activity: "idle",
+        lastMessage: instance.lastMessage, lastTool: instance.lastTool,
+        waitingApproval: false, approvalDetail: "",
+        gitBranch: instance.gitBranch, model: instance.model });
+    }
+  }
 }
 
 function watchInteractiveJsonl(instance) {
@@ -1185,7 +1202,7 @@ function watchInteractiveJsonl(instance) {
       recheck = setInterval(() => {
         if (instance.status === "exited") { clearInterval(recheck); return; }
         parseAndBroadcast(true);
-      }, 5000);
+      }, 3000);
     }
   }, 1000);
 }
