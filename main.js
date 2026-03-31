@@ -291,6 +291,143 @@ function scanForSessions() {
   for (const s of needsTitles) {
     enqueueTitleGeneration(s.id, s.filePath);
   }
+
+  // Also scan Codex sessions
+  scanForCodexSessions();
+}
+
+function scanForCodexSessions() {
+  if (!CODEX_PATH || !fs.existsSync(CODEX_HOME)) return;
+  let foundCount = 0;
+  try {
+    // Walk YYYY/MM/DD directory structure
+    const years = fs.readdirSync(CODEX_HOME).filter(d => /^\d{4}$/.test(d));
+    for (const year of years) {
+      const yearDir = path.join(CODEX_HOME, year);
+      const months = fs.readdirSync(yearDir).filter(d => /^\d{2}$/.test(d));
+      for (const month of months) {
+        const monthDir = path.join(yearDir, month);
+        const days = fs.readdirSync(monthDir).filter(d => /^\d{2}$/.test(d));
+        for (const day of days) {
+          const dayDir = path.join(monthDir, day);
+          const files = fs.readdirSync(dayDir).filter(f => f.endsWith(".jsonl"));
+          for (const file of files) {
+            const filePath = path.join(dayDir, file);
+            const stat = fs.statSync(filePath);
+            // Extract UUID from filename: rollout-<timestamp>-<UUID>.jsonl
+            const match = file.match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/);
+            const sessionId = match ? match[1] : file.replace(".jsonl", "");
+
+            const ageMs = Date.now() - stat.mtimeMs;
+            if (ageMs > sessionMaxAgeDays * 24 * 60 * 60 * 1000) continue;
+
+            if (!sessions.has(sessionId) && !interactiveSessionIds.has(sessionId)) {
+              const session = createCodexSession(sessionId, filePath, stat);
+              if (!session) continue;
+              if (dismissedIds.has(sessionId)) session.dismissed = true;
+              sessions.set(sessionId, session);
+              if (!session.dismissed) watchSession(session);
+              broadcast({ type: "session_added", session: serializeSession(session) });
+            }
+          }
+        }
+      }
+    }
+  } catch {}
+}
+
+function createCodexSession(sessionId, filePath, stat) {
+  try {
+    const fd = fs.openSync(filePath, "r");
+    const buffer = Buffer.alloc(Math.min(stat.size, 50000));
+    fs.readSync(fd, buffer, 0, buffer.length, 0);
+    fs.closeSync(fd);
+    const lines = buffer.toString("utf-8").split("\n");
+
+    let cwd = "", gitBranch = "", model = "", firstPrompt = "";
+    for (const line of lines) {
+      try {
+        const entry = JSON.parse(line);
+        if (entry.type === "session_meta") {
+          cwd = entry.payload?.cwd || "";
+          gitBranch = entry.payload?.git?.branch || "";
+          model = entry.payload?.model_provider || "openai";
+        }
+        if (entry.type === "response_item" && (entry.payload?.role === "user" || entry.payload?.role === "developer")) {
+          const content = entry.payload?.content || [];
+          for (const block of content) {
+            if (block.type === "input_text" && block.text && !firstPrompt) {
+              const clean = block.text.replace(/<[^>]+>/g, "").trim();
+              if (clean.length > 5 && !clean.startsWith("#") && !clean.startsWith("<") && !clean.startsWith("AGENTS") && !clean.startsWith("environment_context")) {
+                firstPrompt = clean.slice(0, 200);
+              }
+            }
+          }
+        }
+        if (cwd && firstPrompt) break;
+      } catch {}
+    }
+
+    if (!cwd) return null;
+    const folderName = cwd.split("/").filter(Boolean).pop() || cwd;
+
+    const session = {
+      id: sessionId, filePath, projectKey: `codex-${sessionId.slice(0, 8)}`, cwd, folderName,
+      status: "inactive", activity: "idle", lastMessage: "", lastTool: null,
+      waitingApproval: false, approvalDetail: "", gitBranch, model,
+      lastPrompt: firstPrompt,
+      startedAt: stat.birthtimeMs || stat.ctimeMs, lastUpdate: stat.mtimeMs,
+      fileSize: stat.size, watcher: null, headless: false,
+      provider: "codex",
+    };
+
+    // Parse last few lines for activity
+    parseCodexTranscript(session);
+    if (titleCache[sessionId]) session.title = titleCache[sessionId];
+    return session;
+  } catch (err) {
+    return null;
+  }
+}
+
+function parseCodexTranscript(session) {
+  try {
+    const content = fs.readFileSync(session.filePath, "utf-8");
+    const lines = content.trim().split("\n").slice(-40);
+    for (const line of lines) {
+      try {
+        const entry = JSON.parse(line);
+        if (entry.type !== "response_item") continue;
+        const p = entry.payload;
+        if (p.role === "assistant" && p.content) {
+          for (const block of p.content) {
+            if ((block.type === "text" || block.type === "output_text") && block.text) {
+              session.lastMessage = block.text.slice(0, 200);
+              session.activity = "thinking";
+            }
+            if (block.type === "function_call") {
+              session.lastTool = { name: block.name || "tool", input: (block.arguments || "").slice(0, 60) };
+              const toolMap = { shell: "running", read_file: "reading", write_file: "writing", list_directory: "reading", apply_diff: "writing", create_file: "writing", container_exec: "running" };
+              session.activity = toolMap[block.name] || "working";
+            }
+          }
+        }
+        if ((p.role === "user" || p.role === "developer") && p.content) {
+          for (const block of p.content) {
+            if (block.type === "input_text" && block.text) {
+              const clean = block.text.replace(/<[^>]+>/g, "").trim();
+              if (clean.length > 3 && !clean.startsWith("#") && !clean.startsWith("<") && !clean.startsWith("AGENTS")) {
+                session.lastMessage = clean.slice(0, 200);
+              }
+            }
+          }
+        }
+      } catch {}
+    }
+    // Check age for status
+    const ageMs = Date.now() - session.lastUpdate;
+    session.status = ageMs < 5 * 60 * 1000 ? "active" : "inactive";
+  } catch {}
 }
 
 function getSessionMeta(filePath) {
@@ -584,6 +721,7 @@ function serializeSession(s) {
     startedAt: s.startedAt, lastUpdate: s.lastUpdate, dismissed: s.dismissed || false,
     subActivity: s.subActivity || null, subTool: s.subTool || null,
     headless: s.headless || false,
+    provider: s.provider || "claude",
   };
 }
 
@@ -654,6 +792,29 @@ function findClaude() {
   return "claude";
 }
 const CLAUDE_PATH = findClaude();
+
+function findCodex() {
+  const candidates = [
+    "/opt/homebrew/bin/codex",
+    "/usr/local/bin/codex",
+    path.join(process.env.HOME, ".local/bin/codex"),
+  ];
+  try {
+    const found = execSync("which codex", { encoding: "utf-8" }).trim();
+    if (found) return found;
+  } catch {}
+  try {
+    const shell = process.env.SHELL || "/bin/zsh";
+    const found = execSync(`${shell} -l -c "which codex"`, { encoding: "utf-8" }).trim();
+    if (found) return found;
+  } catch {}
+  for (const p of candidates) {
+    if (fs.existsSync(p)) return p;
+  }
+  return null;
+}
+const CODEX_PATH = findCodex();
+const CODEX_HOME = path.join(process.env.HOME, ".codex", "sessions");
 
 function cleanEnv() {
   const env = { ...process.env, TERM: "xterm-256color" };
@@ -786,6 +947,106 @@ function createInteractive(cwd, cols = 120, rows = 24, yolo = false) {
 
   interactive.set(id, instance);
   watchInteractiveJsonl(instance);
+  return instance;
+}
+
+function createCodexInteractive(cwd, cols = 120, rows = 24, yolo = false) {
+  if (!CODEX_PATH) return null;
+  const id = `pty-${++ptyCounter}`;
+  const folderName = cwd.split("/").filter(Boolean).pop() || cwd;
+
+  const args = [];
+  if (yolo) args.push("--dangerously-bypass-approvals-and-sandbox");
+  const ptyProcess = pty.spawn(CODEX_PATH, args, {
+    name: "xterm-256color", cols, rows,
+    cwd: cwd || process.env.HOME, env: CLEAN_ENV,
+  });
+
+  const instance = {
+    id, pty: ptyProcess, cwd, folderName, sessionUuid: null,
+    status: "running", scrollback: "", outputBuffer: "",
+    waitingApproval: false, activity: "idle", lastMessage: "", lastTool: null,
+    gitBranch: "", model: "openai", approvalDetail: "", yolo,
+    provider: "codex",
+  };
+
+  const kittyProxy = setupKittyKeyboardProxy(ptyProcess);
+  let approvalTimer = null;
+  ptyProcess.onData((data) => {
+    kittyProxy(data);
+    instance.scrollback = (instance.scrollback + data).slice(-100000);
+    instance.outputBuffer = (instance.outputBuffer + data).slice(-5000);
+    sendPtyData(id, data);
+    if (!approvalTimer) {
+      approvalTimer = setTimeout(() => { approvalTimer = null; checkPtyApproval(instance); }, 200);
+    }
+  });
+
+  ptyProcess.onExit(({ exitCode }) => {
+    if (approvalTimer) clearTimeout(approvalTimer);
+    if (instance.pty !== ptyProcess) return;
+    instance.status = "exited";
+    if (interactive.has(id)) {
+      broadcast({ type: "pty_exited", id, code: exitCode });
+    }
+  });
+
+  interactive.set(id, instance);
+  return instance;
+}
+
+function createCodexInteractiveResume(sessionId, cwd, cols = 120, rows = 24, yolo = false) {
+  if (!CODEX_PATH) return null;
+  const id = `pty-${++ptyCounter}`;
+  const folderName = cwd.split("/").filter(Boolean).pop() || cwd;
+  interactiveSessionIds.add(sessionId);
+
+  const args = ["resume", sessionId];
+  if (yolo) args.push("--dangerously-bypass-approvals-and-sandbox");
+  const ptyProcess = pty.spawn(CODEX_PATH, args, {
+    name: "xterm-256color", cols, rows,
+    cwd: fs.existsSync(cwd) ? cwd : process.env.HOME, env: CLEAN_ENV,
+  });
+
+  const instance = {
+    id, pty: ptyProcess, cwd, folderName,
+    sessionUuid: sessionId, status: "running", scrollback: "", outputBuffer: "",
+    waitingApproval: false, activity: "idle", lastMessage: "", lastTool: null,
+    gitBranch: "", model: "openai", approvalDetail: "", resumedFrom: sessionId, yolo,
+    provider: "codex",
+  };
+
+  const kittyProxy = setupKittyKeyboardProxy(ptyProcess);
+  let approvalTimer = null;
+  ptyProcess.onData((data) => {
+    kittyProxy(data);
+    instance.scrollback = (instance.scrollback + data).slice(-100000);
+    instance.outputBuffer = (instance.outputBuffer + data).slice(-5000);
+    sendPtyData(id, data);
+    if (!approvalTimer) {
+      approvalTimer = setTimeout(() => { approvalTimer = null; checkPtyApproval(instance); }, 200);
+    }
+  });
+
+  ptyProcess.onExit(({ exitCode }) => {
+    if (approvalTimer) clearTimeout(approvalTimer);
+    if (instance.pty !== ptyProcess) return;
+    instance.status = "exited";
+    if (interactive.has(id)) {
+      interactiveSessionIds.delete(sessionId);
+      broadcast({ type: "pty_exited", id, code: exitCode });
+    }
+  });
+
+  if (sessions.has(sessionId)) {
+    const s = sessions.get(sessionId);
+    if (s.watcher) s.watcher.close();
+    sessions.delete(sessionId);
+    dismissedIds.delete(sessionId);
+    broadcast({ type: "session_removed", id: sessionId });
+  }
+
+  interactive.set(id, instance);
   return instance;
 }
 
@@ -1022,9 +1283,55 @@ function getTranscriptFromFile(filePath) {
   } catch { return []; }
 }
 
+function getCodexTranscriptFromFile(filePath) {
+  try {
+    const content = fs.readFileSync(filePath, "utf-8");
+    const lines = content.trim().split("\n");
+    const messages = [];
+
+    for (const line of lines) {
+      try {
+        const entry = JSON.parse(line);
+        if (entry.type !== "response_item") continue;
+        const p = entry.payload;
+        if (!p || !p.content) continue;
+
+        if (p.role === "user") {
+          for (const block of p.content) {
+            if (block.type === "input_text" && block.text) {
+              const text = block.text.trim();
+              // Skip system/environment context blocks
+              if (text.startsWith("<") || text.startsWith("#") || text.startsWith("AGENTS")) continue;
+              if (text.length > 0) messages.push({ role: "user", text: text.slice(0, 2000) });
+            }
+          }
+        } else if (p.role === "assistant") {
+          const textParts = [], tools = [];
+          for (const block of p.content) {
+            if ((block.type === "output_text" || block.type === "text") && block.text) {
+              textParts.push(block.text);
+            }
+            if (block.type === "function_call") {
+              const name = block.name || "tool";
+              const input = block.arguments || "";
+              tools.push({ name, detail: input.slice(0, 200) });
+            }
+          }
+          if (textParts.length > 0 || tools.length > 0) {
+            const text = textParts.join("\n").slice(0, 2000);
+            messages.push({ role: "assistant", text, tools });
+          }
+        }
+      } catch {}
+    }
+    return messages;
+  } catch { return []; }
+}
+
 function getTranscript(sessionId) {
   const session = sessions.get(sessionId);
   if (!session) return [];
+  if (session.provider === "codex") return getCodexTranscriptFromFile(session.filePath);
   return getTranscriptFromFile(session.filePath);
 }
 
@@ -1138,6 +1445,7 @@ function setupIPC() {
         lastTool: inst.lastTool, gitBranch: inst.gitBranch,
         model: inst.model, approvalDetail: inst.approvalDetail,
         title: inst.title || titleCache[inst.sessionUuid]?.title || "",
+        provider: inst.provider || "claude",
       });
     }
     return list;
@@ -1168,22 +1476,36 @@ function setupIPC() {
   ipcMain.handle("pty_get_transcript", (_, ptyId) => {
     const inst = interactive.get(ptyId);
     if (!inst) return [];
+    if (inst.provider === "codex") {
+      // Codex sessions: find JSONL in ~/.codex/sessions/
+      if (inst.jsonlPath && fs.existsSync(inst.jsonlPath)) {
+        return getCodexTranscriptFromFile(inst.jsonlPath);
+      }
+      return [];
+    }
     const encodedCwd = inst.cwd.replace(/\//g, "-");
     const jsonlPath = path.join(CLAUDE_HOME, encodedCwd, inst.sessionUuid + ".jsonl");
     if (!fs.existsSync(jsonlPath)) return [];
     return getTranscriptFromFile(jsonlPath);
   });
 
-  ipcMain.handle("pty_create", (_, { cwd, cols, rows, yolo }) => {
-    const inst = createInteractive(cwd, cols, rows, yolo);
-    return { id: inst.id, cwd: inst.cwd, folderName: inst.folderName, yolo: !!yolo };
+  ipcMain.handle("pty_create", (_, { cwd, cols, rows, yolo, provider }) => {
+    const inst = provider === "codex"
+      ? createCodexInteractive(cwd, cols, rows, yolo)
+      : createInteractive(cwd, cols, rows, yolo);
+    if (!inst) throw new Error("Failed to create session");
+    return { id: inst.id, cwd: inst.cwd, folderName: inst.folderName, yolo: !!yolo, provider: inst.provider || "claude" };
   });
 
-  ipcMain.handle("pty_resume", (_, { sessionId, cols, rows, yolo }) => {
-    const inst = createInteractiveResume(sessionId, cols, rows, yolo);
+  ipcMain.handle("pty_resume", (_, { sessionId, cols, rows, yolo, provider, cwd }) => {
+    const inst = provider === "codex"
+      ? createCodexInteractiveResume(sessionId, cwd || process.env.HOME, cols, rows, yolo)
+      : createInteractiveResume(sessionId, cols, rows, yolo);
     if (!inst) throw new Error("Session not found");
-    return { id: inst.id, cwd: inst.cwd, folderName: inst.folderName, yolo: !!yolo };
+    return { id: inst.id, cwd: inst.cwd, folderName: inst.folderName, yolo: !!yolo, provider: inst.provider || "claude" };
   });
+
+  ipcMain.handle("has_codex", () => !!CODEX_PATH);
 
   ipcMain.handle("pty_toggle_yolo", (_, ptyId) => {
     const inst = interactive.get(ptyId);
@@ -1199,9 +1521,11 @@ function setupIPC() {
     const oldPty = inst.pty;
 
     // Spawn new pty with toggled yolo flag
-    const args = ["--resume", sessionId];
-    if (newYolo) args.push("--dangerously-skip-permissions");
-    const ptyProcess = pty.spawn(CLAUDE_PATH, args, {
+    const isCodex = inst.provider === "codex";
+    const binary = isCodex ? CODEX_PATH : CLAUDE_PATH;
+    const args = isCodex ? ["resume", sessionId] : ["--resume", sessionId];
+    if (newYolo) args.push(isCodex ? "--dangerously-bypass-approvals-and-sandbox" : "--dangerously-skip-permissions");
+    const ptyProcess = pty.spawn(binary, args, {
       name: "xterm-256color", cols, rows,
       cwd: fs.existsSync(inst.cwd) ? inst.cwd : process.env.HOME,
       env: CLEAN_ENV,

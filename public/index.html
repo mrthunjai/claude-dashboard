@@ -450,6 +450,10 @@
       color: var(--purple);
       background: var(--purple-dim);
     }
+    .card-type-codex {
+      color: #10a37f;
+      background: rgba(16, 163, 127, 0.1);
+    }
 
     /* ── Approval ─────────────────────────── */
     .approval-row {
@@ -1441,6 +1445,10 @@
         <button id="tab-wt" class="modal-tab" onclick="switchModalTab('wt')">New Worktree</button>
       </div>
       <div id="modal-dir">
+        <div class="mode-toggle" id="provider-toggle" style="margin-bottom:10px;">
+          <button class="mode-btn active" id="provider-claude" onclick="switchProvider('claude')">Claude</button>
+          <button class="mode-btn" id="provider-codex" onclick="switchProvider('codex')">Codex</button>
+        </div>
         <label>Working Directory</label>
         <div style="display:flex;gap:8px;">
           <input type="text" id="cwd-input" placeholder="/path/to/your/project" style="flex:1;">
@@ -1597,6 +1605,13 @@
       const list = await window.api.list();
       list.forEach(s => monitored.set(s.id, s));
       render();
+
+      // Hide Codex option if not installed
+      const hasCodex = await window.api.hasCodex();
+      if (!hasCodex) {
+        const toggle = document.getElementById("provider-toggle");
+        if (toggle) toggle.style.display = "none";
+      }
 
       // Load interactive sessions
       const ptyList = await window.api.ptyList();
@@ -1816,6 +1831,7 @@
         approvalDetail: existing?.approvalDetail || "",
         title: existing?.title || "",
         yolo: existing?.yolo || false,
+        provider: existing?.provider || "claude",
         attached: false, ro: null, chatMode: false,
       });
     }
@@ -2384,7 +2400,7 @@
         return;
       }
 
-      chatView.innerHTML = renderMessages(messages);
+      chatView.innerHTML = renderMessages(messages, s?.provider);
 
       // Approval card for interactive sessions with direct Allow/Deny
       if (s.waitingApproval) {
@@ -2564,9 +2580,9 @@
 
     async function resumeInTerminal(sessionId, yolo = false) {
       try {
-        // Carry over data from monitored session before it gets removed
         const existing = monitored.get(sessionId);
-        const result = await window.api.ptyResume({ sessionId, yolo });
+        const provider = existing?.provider || "claude";
+        const result = await window.api.ptyResume({ sessionId, yolo, provider, cwd: existing?.cwd });
         addInteractive(result.id, result.cwd, result.folderName, existing);
         selectPty(result.id);
         render();
@@ -2575,7 +2591,8 @@
       }
     }
 
-    function renderMessages(messages) {
+    function renderMessages(messages, provider) {
+      const assistantName = provider === "codex" ? "Codex" : "Claude";
       const html = messages.map(m => {
         if (m.role === "user") {
           return `<div class="chat-msg chat-user">
@@ -2609,8 +2626,8 @@
           }
           return `<div class="chat-msg chat-assistant">
             <div class="chat-role chat-role-assistant">
-              <div class="chat-avatar chat-avatar-assistant">C</div>
-              <span>Claude</span>
+              <div class="chat-avatar chat-avatar-assistant">${assistantName[0]}</div>
+              <span>${assistantName}</span>
             </div>
             ${toolsHtml}
             ${m.text ? `<div class="chat-text">${formatText(m.text)}</div>` : ""}
@@ -2630,10 +2647,10 @@
         return;
       }
 
-      chatView.innerHTML = renderMessages(messages);
+      const session = monitored.get(id);
+      chatView.innerHTML = renderMessages(messages, session?.provider);
 
       // If session is waiting for approval, add an inline approval card
-      const session = monitored.get(id);
       if (session && session.waitingApproval) {
         const last = messages[messages.length - 1];
         const pendingTool = last?.tools?.[last.tools.length - 1];
@@ -2942,6 +2959,7 @@
             <div class="card-meta">
               ${s.model ? `<span data-role="model">${shortModel(s.model)}</span>` : ""}
               <span class="card-type card-type-interactive">PTY</span>
+              ${s.provider === "codex" ? '<span class="card-type card-type-codex">CODEX</span>' : ''}
             </div>
           </div>
           ${s.title ? `<div class="card-title" data-role="title">${esc(s.title)}</div>` : ""}
@@ -3049,6 +3067,7 @@
             </div>
             <div class="card-meta">
               ${s.model ? `<span data-role="model">${shortModel(s.model)}</span>` : ""}
+              ${s.provider === "codex" ? '<span class="card-type card-type-codex">CODEX</span>' : ''}
               <span data-role="time">${timeAgo(s.lastUpdate)}</span>
             </div>
           </div>
@@ -3337,10 +3356,16 @@
       }, true);
     }
 
+    function switchProvider(p) {
+      document.getElementById("provider-claude").classList.toggle("active", p === "claude");
+      document.getElementById("provider-codex").classList.toggle("active", p === "codex");
+    }
+
     async function launchInstance() {
       const cwd = document.getElementById("cwd-input").value.trim();
       if (!cwd) return;
       const yolo = document.getElementById("launch-yolo")?.classList.contains("active") || false;
+      const provider = document.getElementById("provider-codex")?.classList.contains("active") ? "codex" : "claude";
       localStorage.setItem("lastCwd", cwd);
       try {
         const hist = JSON.parse(localStorage.getItem("cwdHistory") || "[]").filter(h => h !== cwd);
@@ -3349,8 +3374,8 @@
       } catch {}
       closeModal();
       try {
-        const result = await window.api.ptyCreate({ cwd, yolo });
-        addInteractive(result.id, result.cwd, result.folderName, { yolo: result.yolo });
+        const result = await window.api.ptyCreate({ cwd, yolo, provider });
+        addInteractive(result.id, result.cwd, result.folderName, { yolo: result.yolo, provider: result.provider });
         selectPty(result.id);
         render();
       } catch (err) {

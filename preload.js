@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld("api", {
 
   // Utilities
   getPathForFile: (file) => webUtils.getPathForFile(file),
+  hasCodex: () => ipcRenderer.invoke("has_codex"),
 
   // Fire-and-forget
   dismiss: (id) => ipcRenderer.send("dismiss", id),
