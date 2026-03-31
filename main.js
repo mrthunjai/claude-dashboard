@@ -152,7 +152,7 @@ function playNotifSound() {
   try { spawn("afplay", [notifSoundPath], { stdio: "ignore", detached: true }).unref(); } catch {}
 }
 
-function showApprovalNotification(folderName, navigateTarget, title) {
+function showApprovalNotification(folderName, navigateTarget, title, provider) {
   if (!win || win.isDestroyed()) return;
 
   // Play sound regardless of focus state
@@ -165,7 +165,7 @@ function showApprovalNotification(folderName, navigateTarget, title) {
   const label = title ? `${folderName} — ${title}` : (folderName || "Session");
   const n = new Notification({
     title: "Claude Dashboard",
-    body: `✻ ${label}\nClaude is waiting for your input`,
+    body: `✻ ${label}\n${provider === "codex" ? "Codex" : "Claude"} is waiting for your input`,
     silent: true,
   });
   n.on("click", () => {
@@ -620,7 +620,7 @@ function parseLines(session, lines, { notify = true } = {}) {
 
   if (notify && session.waitingApproval && !prevWaiting) {
     broadcast({ type: "needs_approval", sessionId: session.id, detail: session.approvalDetail, folder: session.folderName });
-    showApprovalNotification(session.folderName, { type: "session", id: session.id }, session.title);
+    showApprovalNotification(session.folderName, { type: "session", id: session.id }, session.title, session.provider);
   }
 }
 
@@ -1063,7 +1063,7 @@ function checkPtyApproval(instance) {
       lastMessage: instance.lastMessage, lastTool: instance.lastTool,
       waitingApproval: true, approvalDetail: instance.approvalDetail || (instance.lastTool ? `${instance.lastTool.name}(${instance.lastTool.input || ""})` : ""),
       gitBranch: instance.gitBranch, model: instance.model });
-    showApprovalNotification(instance.folderName, { type: "pty", id: instance.id }, instance.title || titleCache[instance.sessionUuid]?.title);
+    showApprovalNotification(instance.folderName, { type: "pty", id: instance.id }, instance.title || titleCache[instance.sessionUuid]?.title, instance.provider);
   } else if (!isApproval && instance.waitingApproval) {
     instance.waitingApproval = false;
     instance.activity = "thinking";

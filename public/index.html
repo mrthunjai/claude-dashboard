@@ -2414,7 +2414,7 @@
                 <span style="font-size:12px;font-weight:600;color:var(--amber);">Waiting for approval</span>
               </div>
               ${pendingTool ? `
-                <div style="font-size:12px;color:var(--text-dim);margin-bottom:6px;">Claude wants to run:</div>
+                <div style="font-size:12px;color:var(--text-dim);margin-bottom:6px;">${s.provider === "codex" ? "Codex" : "Claude"} wants to run:</div>
                 <code class="chat-tool-cmd">${esc(pendingTool.name)}${pendingTool.detail ? ": " + esc(pendingTool.detail) : ""}</code>
               ` : `
                 <div style="font-size:12px;color:var(--text-dim);">${esc(s.approvalDetail || "Tool call pending")}</div>
@@ -2662,14 +2662,14 @@
                 <span style="font-size:12px;font-weight:600;color:var(--amber);">Waiting for approval</span>
               </div>
               ${pendingTool ? `
-                <div style="font-size:12px;color:var(--text-dim);margin-bottom:6px;">Claude wants to run:</div>
+                <div style="font-size:12px;color:var(--text-dim);margin-bottom:6px;">${session.provider === "codex" ? "Codex" : "Claude"} wants to run:</div>
                 <code class="chat-tool-cmd">${esc(pendingTool.name)}${pendingTool.detail ? ': ' + esc(pendingTool.detail) : ''}</code>
               ` : `
                 <div style="font-size:12px;color:var(--text-dim);">${esc(session.approvalDetail || "Tool call pending")}</div>
               `}
               <div style="display:flex;gap:4px;align-items:center;margin-top:10px;">
                 <span class="skip-perms-toggle compact" data-yolo="${id}" onclick="event.stopPropagation();this.classList.toggle('active')" title="Skip permissions"><span class="sp-track"><span class="sp-thumb"></span></span><span class="sp-label">Skip perms</span></span>
-                <button class="btn-resume" style="flex:1;text-align:center;" onclick="resumeInTerminal('${id}', this.parentElement.querySelector('[data-yolo]')?.classList.contains('active'))">Resume — Claude will re-run this</button>
+                <button class="btn-resume" style="flex:1;text-align:center;" onclick="resumeInTerminal('${id}', this.parentElement.querySelector('[data-yolo]')?.classList.contains('active'))">Resume to approve</button>
               </div>
             </div>
           </div>`;
