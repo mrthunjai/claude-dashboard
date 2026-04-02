@@ -1446,8 +1446,11 @@
               if (!updatePtyCardInPlace(s)) render();
               updateCounts();
               if (selectedPty === msg.id && s.chatMode) {
-                loadPtyTranscript(msg.id);
                 updatePtyChatStatusBar(s);
+                // Immediately update thinking dots based on live activity state
+                updateChatEphemeral(s);
+                // Also refresh messages from JSONL (async)
+                loadPtyTranscript(msg.id);
               }
             }
             break;
@@ -2108,6 +2111,27 @@
       showPtyTranscript(id, messages);
     }
 
+    function updateChatEphemeral(s) {
+      const chatView = document.getElementById("pty-chat-view");
+      const inner = chatView?.querySelector(".chat-view-inner");
+      if (!inner) return;
+      inner.querySelectorAll(".chat-ephemeral").forEach(el => el.remove());
+      const label = s.provider === "codex" ? "Codex" : "Claude";
+      const isActive = !s.waitingApproval && s.status !== "exited" && s.activity && s.activity !== "idle";
+      if (isActive) {
+        inner.insertAdjacentHTML("beforeend", `
+          <div class="chat-msg chat-assistant chat-ephemeral">
+            <div class="chat-role chat-role-assistant">
+              <div class="chat-avatar chat-avatar-assistant">${label[0]}</div>
+              <span>${label}</span>
+            </div>
+            <div class="chat-thinking">
+              <div class="chat-thinking-dots"><div class="chat-thinking-dot"></div><div class="chat-thinking-dot"></div><div class="chat-thinking-dot"></div></div>
+            </div>
+          </div>`);
+      }
+    }
+
     let _ptyChatMsgCount = 0;
     let _ptyChatLastText = "";
     function showPtyTranscript(id, messages) {
@@ -2228,7 +2252,36 @@
       window.api.ptyInput(selectedPty, text + "\r");
       ta.value = "";
       ta.style.height = "auto";
-      setTimeout(() => loadPtyTranscript(selectedPty), 500);
+
+      // Optimistically show the sent message immediately
+      const chatView = document.getElementById("pty-chat-view");
+      const inner = chatView?.querySelector(".chat-view-inner");
+      if (inner) {
+        inner.querySelectorAll(".chat-ephemeral").forEach(el => el.remove());
+        const now = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        inner.insertAdjacentHTML("beforeend", `
+          <div class="chat-msg chat-user">
+            <div class="chat-role chat-role-user">
+              <div class="chat-avatar chat-avatar-user">Y</div>
+              <span>You</span>
+              <span class="chat-timestamp">${now}</span>
+            </div>
+            <div class="chat-text">${formatText(text)}</div>
+          </div>`);
+        _ptyChatMsgCount++; // account for optimistic message
+        chatView.scrollTop = chatView.scrollHeight;
+      }
+
+      // Poll faster after sending to pick up Claude's response quickly
+      const ptyId = selectedPty;
+      let polls = 0;
+      const fastPoll = setInterval(() => {
+        if (++polls > 60 || selectedPty !== ptyId || !interactiveSessions.get(ptyId)?.chatMode) {
+          clearInterval(fastPoll);
+          return;
+        }
+        loadPtyTranscript(ptyId);
+      }, 800);
     }
 
     function updatePtyChatStatusBar(s) {
@@ -2324,6 +2377,8 @@
     function updateChatStatusBar(s) {
       const bar = document.getElementById("chat-status-bar");
       if (!bar) return;
+      // Inactive sessions are always idle regardless of last parsed activity
+      const effectiveActivity = s.status === "inactive" ? "idle" : s.activity;
       if (s.waitingApproval) {
         bar.innerHTML = `
           <div style="display:flex; align-items:center; gap:10px; padding:12px 16px; border-top:1px solid rgba(245,158,11,0.2); background:rgba(245,158,11,0.04);">
@@ -2335,7 +2390,7 @@
             <span class="skip-perms-toggle compact" data-yolo="${s.id}" onclick="event.stopPropagation();this.classList.toggle('active')" title="Skip permissions"><span class="sp-track"><span class="sp-thumb"></span></span><span class="sp-label">Skip perms</span></span>
             <button class="btn-resume" onclick="resumeInTerminal('${s.id}', document.querySelector('[data-yolo=\\'${s.id}\\']')?.classList.contains('active'))">Resume to approve</button>
           </div>`;
-      } else if (s.activity === "idle") {
+      } else if (effectiveActivity === "idle") {
         bar.innerHTML = `
           <div style="display:flex; align-items:center; gap:10px; padding:10px 16px; border-top:1px solid var(--border); background:var(--surface);">
             <div style="font-size:12px;color:var(--text-muted);flex:1;">Session idle — waiting for input</div>
@@ -2343,10 +2398,10 @@
             <button class="btn-resume" onclick="resumeInTerminal('${s.id}', document.querySelector('[data-yolo=\\'${s.id}\\']')?.classList.contains('active'))">Resume in Terminal</button>
           </div>`;
       } else {
-        const a = ACTIVITY[s.activity] || { icon: "⚙️", label: s.activity };
+        const a = ACTIVITY[effectiveActivity] || { icon: "⚙️", label: effectiveActivity };
         bar.innerHTML = `
           <div style="display:flex; align-items:center; gap:10px; padding:10px 16px; border-top:1px solid var(--border); background:var(--surface);">
-            <span class="activity-pill pill-${s.activity || 'idle'}">${a.icon} ${a.label}</span>
+            <span class="activity-pill pill-${effectiveActivity || 'idle'}">${a.icon} ${a.label}</span>
             <div style="font-size:12px;color:var(--text-muted);flex:1;">${formatToolDisplay(s)}</div>
           </div>`;
       }

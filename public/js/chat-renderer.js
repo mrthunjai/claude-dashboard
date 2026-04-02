@@ -74,7 +74,7 @@ function renderMessages(messages, provider, opts) {
           ${m.text ? '<button class="chat-msg-copy" onclick="copyMessage(this)">Copy</button>' : ''}
         </div>
         ${toolsHtml}
-        ${m.text ? `<div class="chat-text">${formatText(m.text?.trim())}</div>` : ""}
+        ${m.text ? `<div class="chat-text" data-raw="${encodeURIComponent(m.text.trim())}">${formatText(m.text?.trim())}</div>` : ""}
       </div>`;
     }
   }).join("");
@@ -273,7 +273,8 @@ function copyCodeBlock(btn) {
 }
 
 function copyMessage(btn) {
-  const text = btn.closest(".chat-msg").querySelector(".chat-text")?.textContent || "";
+  const el = btn.closest(".chat-msg").querySelector(".chat-text");
+  const text = el?.dataset.raw ? decodeURIComponent(el.dataset.raw) : (el?.textContent || "");
   navigator.clipboard.writeText(text);
   btn.textContent = "Copied!";
   btn.classList.add("copied");
