@@ -80,14 +80,17 @@ function renderToolCard(t, cardId) {
   }
 
   const icon = TOOL_ICONS[t.name] || "⚙";
-  const preview = t.detail ? esc(t.detail).slice(0, 80) : "";
+  let preview = t.detail ? esc(t.detail).slice(0, 80) : "";
+  // Style file paths as chips
+  if (preview && (t.name === "Read" || t.name === "Write" || t.name === "Edit" || t.name === "Glob" || t.name === "Grep")) {
+    preview = `<span class="chat-file-chip">${preview}</span>`;
+  }
   let bodyHtml = "";
 
   if (t.name === "Edit" && t.old_string) {
-    bodyHtml = `<div class="chat-tool-diff">
-      <div class="diff-remove">${esc(t.old_string)}</div>
-      <div class="diff-add">${esc(t.new_string)}</div>
-    </div>`;
+    const removeLines = esc(t.old_string).split("\n").map(l => `<div class="diff-line diff-remove"><span class="diff-prefix">-</span>${l}</div>`).join("");
+    const addLines = esc(t.new_string).split("\n").map(l => `<div class="diff-line diff-add"><span class="diff-prefix">+</span>${l}</div>`).join("");
+    bodyHtml = `<div class="chat-tool-diff">${removeLines}${addLines}</div>`;
   } else if (t.name === "Bash" && t.detail) {
     bodyHtml = `<code class="chat-tool-cmd">${esc(t.detail)}</code>`;
   } else if (t.detail) {
@@ -98,7 +101,7 @@ function renderToolCard(t, cardId) {
     bodyHtml += `<div class="chat-tool-result">${esc(t.result)}</div>`;
   }
 
-  const status = '<span class="chat-tool-status">✓</span>';
+  const status = '';
 
   if (!bodyHtml) {
     return `<div class="chat-tool-card" data-tool="${esc(t.name)}">
@@ -161,7 +164,7 @@ function formatText(s) {
   const inlineCode = [];
   text = text.replace(/`([^`]+)`/g, (_, code) => {
     const idx = inlineCode.length;
-    inlineCode.push(`<code style="background:var(--tint-6);padding:1px 5px;border-radius:3px;font-size:12px;font-family:'SF Mono',monospace;">${esc(code)}</code>`);
+    inlineCode.push(`<code class="chat-inline-code">${esc(code)}</code>`);
     return `\x00IC${idx}\x00`;
   });
 
