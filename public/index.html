@@ -814,8 +814,8 @@
 
     .chat-tools {
       display: flex;
-      flex-wrap: wrap;
-      gap: 5px;
+      flex-direction: column;
+      gap: 4px;
       margin-bottom: 10px;
     }
 
@@ -848,89 +848,96 @@
 
     .chat-tools.collapsed { display: none; }
 
-    .chat-tool {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
+    .chat-tool-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
       font-size: 11px;
       font-family: "SF Mono", "Fira Code", monospace;
-      color: var(--text-muted);
-      background: var(--tint-3);
-      border: 1px solid var(--border);
-      padding: 4px 10px;
-      border-radius: 7px;
-      transition: background 0.15s;
+      transition: border-color 0.15s;
     }
-
-    .chat-tool:hover { background: var(--tint-6); }
-
-    .chat-tool-name {
-      color: var(--purple);
-      font-weight: 500;
-    }
-
-    .chat-tool-input {
-      color: var(--text-muted);
-      max-width: 300px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    .chat-tool-expanded {
-      flex-basis: 100%;
-      flex-direction: column;
-      align-items: stretch;
-      gap: 6px;
-    }
-
-    .chat-tool-header {
+    .chat-tool-card:hover { border-color: var(--tint-8); }
+    .chat-tool-card-header {
       display: flex;
       align-items: center;
       gap: 6px;
+      padding: 6px 10px;
+      cursor: pointer;
+      background: var(--tint-3);
+      transition: background 0.15s;
     }
-
-    .chat-tool-file {
-      color: var(--text-dim);
-      font-size: 11px;
+    .chat-tool-card-header:hover { background: var(--tint-6); }
+    .chat-tool-icon {
+      font-size: 12px;
+      width: 18px;
+      text-align: center;
+      flex-shrink: 0;
     }
-
-    .chat-tool-diff {
-      font-size: 11px;
-      line-height: 1.5;
-      border-radius: 6px;
+    .chat-tool-name {
+      color: var(--purple);
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+    .chat-tool-preview {
+      color: var(--text-muted);
       overflow: hidden;
-      border: 1px solid var(--border);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+      min-width: 0;
     }
-
-    .diff-remove {
-      background: rgba(239,68,68,0.06);
-      color: #f87171;
-      padding: 6px 10px;
-      white-space: pre-wrap;
-      word-break: break-all;
-      border-left: 3px solid rgba(239,68,68,0.4);
+    .chat-tool-chevron {
+      color: var(--text-muted);
+      font-size: 8px;
+      transition: transform 0.15s;
+      flex-shrink: 0;
     }
-
-    .diff-add {
-      background: rgba(34,197,94,0.06);
-      color: #4ade80;
-      padding: 6px 10px;
-      white-space: pre-wrap;
-      word-break: break-all;
-      border-left: 3px solid rgba(34,197,94,0.4);
+    .chat-tool-card.expanded .chat-tool-chevron { transform: rotate(180deg); }
+    .chat-tool-card-body {
+      display: none;
+      border-top: 1px solid var(--border);
     }
-
+    .chat-tool-card.expanded .chat-tool-card-body { display: block; }
     .chat-tool-cmd {
       display: block;
       font-size: 11px;
       font-family: "SF Mono", "Fira Code", monospace;
       color: var(--text-dim);
       background: rgba(0,0,0,0.25);
-      padding: 6px 10px;
-      border-radius: 6px;
+      padding: 8px 10px;
       white-space: pre-wrap;
       word-break: break-all;
+    }
+    .chat-tool-result {
+      font-size: 11px;
+      color: var(--text-muted);
+      padding: 8px 10px;
+      background: var(--tint-3);
+      border-top: 1px solid var(--border);
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    .chat-tool-diff {
+      font-size: 11px;
+      line-height: 1.5;
+    }
+    .diff-remove {
+      background: rgba(239,68,68,0.06);
+      color: #f87171;
+      padding: 4px 10px;
+      white-space: pre-wrap;
+      word-break: break-all;
+      border-left: 3px solid rgba(239,68,68,0.4);
+    }
+    .diff-add {
+      background: rgba(34,197,94,0.06);
+      color: #4ade80;
+      padding: 4px 10px;
+      white-space: pre-wrap;
+      word-break: break-all;
+      border-left: 3px solid rgba(34,197,94,0.4);
     }
 
     .chat-subagent {
@@ -974,14 +981,13 @@
 
     .chat-subagent-tools.collapsed { display: none; }
 
-    .chat-subagent-tools .chat-tool {
+    .chat-subagent-tools .chat-tool-card {
       font-size: 10px;
-      padding: 3px 8px;
       background: rgba(34,211,238,0.04);
       border-color: rgba(34,211,238,0.1);
     }
 
-    .chat-subagent-tools .chat-tool-expanded { flex-basis: 100%; }
+    .chat-subagent-tools .chat-tool-card { flex-basis: 100%; }
 
     .chat-subagent-count {
       font-size: 10px;
@@ -1006,12 +1012,37 @@
 
     .chat-code-wrap {
       position: relative;
+      margin: 8px 0;
     }
+    .chat-code-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 12px;
+      background: rgba(0,0,0,0.5);
+      border: 1px solid var(--tint-6);
+      border-bottom: none;
+      border-radius: 10px 10px 0 0;
+      font-size: 10px;
+    }
+    .chat-code-header + .chat-code {
+      border-radius: 0 0 10px 10px;
+      border-top: none;
+    }
+    .chat-code-copy {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 10px;
+      padding: 2px 8px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .chat-code-copy:hover { color: var(--text); border-color: var(--text-muted); }
+    .chat-code-copy.copied { color: var(--green, #3fb950); border-color: var(--green, #3fb950); }
 
     .chat-code-lang {
-      position: absolute;
-      top: 8px;
-      right: 10px;
       font-size: 10px;
       color: var(--text-muted);
       text-transform: uppercase;
@@ -1025,6 +1056,54 @@
       border-top: 1px solid var(--border);
       margin: 20px 0;
     }
+    .chat-blockquote {
+      border-left: 3px solid var(--accent-20);
+      padding: 4px 12px;
+      margin: 4px 0;
+      color: var(--text-dim);
+      background: var(--tint-4);
+      border-radius: 0 6px 6px 0;
+    }
+    .chat-thinking {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 0;
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+    .chat-thinking-dots {
+      display: flex;
+      gap: 4px;
+    }
+    .chat-thinking-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      animation: chat-bounce 1.4s infinite ease-in-out both;
+    }
+    .chat-thinking-dot:nth-child(1) { animation-delay: -0.32s; }
+    .chat-thinking-dot:nth-child(2) { animation-delay: -0.16s; }
+    @keyframes chat-bounce {
+      0%, 80%, 100% { transform: scale(0); opacity: 0.4; }
+      40% { transform: scale(1); opacity: 1; }
+    }
+    .chat-msg-copy {
+      margin-left: auto;
+      opacity: 0;
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 10px;
+      padding: 2px 8px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    .chat-msg:hover .chat-msg-copy { opacity: 1; }
+    .chat-msg-copy:hover { color: var(--text); border-color: var(--text-muted); }
+    .chat-msg-copy.copied { color: var(--green, #3fb950); border-color: var(--green, #3fb950); }
 
     /* ── Mode Toggle ─────────────────────── */
     .terminal-header-right {
@@ -2388,6 +2467,7 @@
       showPtyTranscript(id, messages);
     }
 
+    let _lastPtyChatKey = "";
     function showPtyTranscript(id, messages) {
       if (selectedPty !== id) return;
       const s = interactiveSessions.get(id);
@@ -2397,10 +2477,33 @@
 
       if (messages.length === 0) {
         chatView.innerHTML = '<div class="chat-loading">No messages yet</div>';
+        _lastPtyChatKey = "";
         return;
       }
 
+      // Skip re-render if messages haven't changed
+      const lastMsg = messages[messages.length - 1];
+      const key = `${messages.length}:${s.activity}:${s.waitingApproval}:${(lastMsg?.text || "").slice(0, 50)}`;
+      if (key === _lastPtyChatKey) return;
+      _lastPtyChatKey = key;
+
       chatView.innerHTML = renderMessages(messages, s?.provider);
+
+      // Thinking animation when session is actively working (not idle, not exited, not waiting)
+      const assistantLabel = s?.provider === "codex" ? "Codex" : "Claude";
+      const isActive = s && !s.waitingApproval && s.status !== "exited" && s.activity && s.activity !== "idle";
+      if (isActive) {
+        chatView.querySelector(".chat-view-inner")?.insertAdjacentHTML("beforeend", `
+          <div class="chat-msg chat-assistant">
+            <div class="chat-role chat-role-assistant">
+              <div class="chat-avatar chat-avatar-assistant">${assistantLabel[0]}</div>
+              <span>${assistantLabel}</span>
+            </div>
+            <div class="chat-thinking">
+              <div class="chat-thinking-dots"><div class="chat-thinking-dot"></div><div class="chat-thinking-dot"></div><div class="chat-thinking-dot"></div></div>
+            </div>
+          </div>`);
+      }
 
       // Approval card for interactive sessions with direct Allow/Deny
       if (s.waitingApproval) {
@@ -2593,6 +2696,7 @@
 
     function renderMessages(messages, provider) {
       const assistantName = provider === "codex" ? "Codex" : "Claude";
+      let msgIdx = 0;
       const html = messages.map(m => {
         if (m.role === "user") {
           return `<div class="chat-msg chat-user">
@@ -2603,31 +2707,37 @@
             <div class="chat-text">${formatText(m.text)}</div>
           </div>`;
         } else {
+          const mi = msgIdx++;
           let toolsHtml = "";
           if (m.tools && m.tools.length > 0) {
+            const toolCards = m.tools.map((t, ti) => renderToolCard(t, `m${mi}-t${ti}`)).join("");
             if (m.tools.length > 3) {
-              const collapseId = 'tc-' + Math.random().toString(36).slice(2, 8);
+              const collapseId = `tc-m${mi}`;
+              const isGroupExpanded = _expandedCards.has(collapseId);
               toolsHtml = `<div class="chat-tools-collapsible">
                 <div class="chat-tools-toggle" onclick="(function(e){
                   var el = document.getElementById('${collapseId}');
                   var chev = e.currentTarget.querySelector('.chat-tools-chevron');
                   el.classList.toggle('collapsed');
                   chev.classList.toggle('collapsed');
+                  var id = '${collapseId}';
+                  if (el.classList.contains('collapsed')) { _expandedCards.delete(id); } else { _expandedCards.add(id); }
                   e.currentTarget.querySelector('.chat-tools-label').textContent = el.classList.contains('collapsed') ? 'Used ${m.tools.length} tools' : 'Hide ${m.tools.length} tools';
                 })(event)">
-                  <span class="chat-tools-chevron collapsed">&#9660;</span>
-                  <span class="chat-tools-label">Used ${m.tools.length} tools</span>
+                  <span class="chat-tools-chevron${isGroupExpanded ? '' : ' collapsed'}">&#9660;</span>
+                  <span class="chat-tools-label">${isGroupExpanded ? 'Hide' : 'Used'} ${m.tools.length} tools</span>
                 </div>
-                <div class="chat-tools collapsed" id="${collapseId}">${m.tools.map(renderToolPill).join("")}</div>
+                <div class="chat-tools${isGroupExpanded ? '' : ' collapsed'}" id="${collapseId}">${toolCards}</div>
               </div>`;
             } else {
-              toolsHtml = `<div class="chat-tools">${m.tools.map(renderToolPill).join("")}</div>`;
+              toolsHtml = `<div class="chat-tools">${toolCards}</div>`;
             }
           }
           return `<div class="chat-msg chat-assistant">
             <div class="chat-role chat-role-assistant">
               <div class="chat-avatar chat-avatar-assistant">${assistantName[0]}</div>
               <span>${assistantName}</span>
+              ${m.text ? '<button class="chat-msg-copy" onclick="copyMessage(this)">Copy</button>' : ''}
             </div>
             ${toolsHtml}
             ${m.text ? `<div class="chat-text">${formatText(m.text)}</div>` : ""}
@@ -2637,6 +2747,7 @@
       return `<div class="chat-view-inner">${html}</div>`;
     }
 
+    let _lastExtChatKey = "";
     function showTranscript(id, messages) {
       if (selectedExternal !== id) return;
       const chatView = document.getElementById("chat-view");
@@ -2644,11 +2755,32 @@
 
       if (messages.length === 0) {
         chatView.innerHTML = '<div class="chat-loading">No messages found</div>';
+        _lastExtChatKey = "";
         return;
       }
 
       const session = monitored.get(id);
+      const lastMsg = messages[messages.length - 1];
+      const extKey = `${messages.length}:${session?.activity}:${session?.waitingApproval}:${(lastMsg?.text || "").slice(0, 50)}`;
+      if (extKey === _lastExtChatKey) return;
+      _lastExtChatKey = extKey;
+
       chatView.innerHTML = renderMessages(messages, session?.provider);
+
+      // Thinking animation when session is actively working
+      const aLabel = session?.provider === "codex" ? "Codex" : "Claude";
+      if (session && !session.waitingApproval && session.status === "active" && session.activity && session.activity !== "idle") {
+        chatView.querySelector(".chat-view-inner")?.insertAdjacentHTML("beforeend", `
+          <div class="chat-msg chat-assistant">
+            <div class="chat-role chat-role-assistant">
+              <div class="chat-avatar chat-avatar-assistant">${aLabel[0]}</div>
+              <span>${aLabel}</span>
+            </div>
+            <div class="chat-thinking">
+              <div class="chat-thinking-dots"><div class="chat-thinking-dot"></div><div class="chat-thinking-dot"></div><div class="chat-thinking-dot"></div></div>
+            </div>
+          </div>`);
+      }
 
       // If session is waiting for approval, add an inline approval card
       if (session && session.waitingApproval) {
@@ -2682,10 +2814,13 @@
       chatView.dataset.loaded = "1";
     }
 
-    function renderToolPill(t) {
+    const TOOL_ICONS = { Bash: "$", Read: "👁", Write: "📄", Edit: "✏", Grep: "🔍", Glob: "🔍", Agent: "🤖", NotebookEdit: "📓" };
+    const _expandedCards = new Set(); // Track expanded tool card IDs across re-renders
+
+    function renderToolCard(t, cardId) {
       if (t.name === "Agent" && t.subtools && t.subtools.length > 0) {
         const id = 'sa-' + Math.random().toString(36).slice(2, 8);
-        const subtoolsHtml = t.subtools.map(renderToolPill).join("");
+        const subtoolsHtml = t.subtools.map(renderToolCard).join("");
         return `<div class="chat-subagent">
           <div class="chat-subagent-header" onclick="(function(e){
             var tools = document.getElementById('${id}');
@@ -2694,32 +2829,64 @@
             chev.classList.toggle('collapsed');
           })(event)">
             <span class="chat-subagent-chevron">&#9660;</span>
-            <span>Agent</span>
+            <span>🤖 Agent</span>
             <span class="chat-subagent-count">${esc(t.detail)}</span>
             <span class="chat-subagent-count">(${t.subtools.length} tool calls)</span>
           </div>
           <div class="chat-subagent-tools" id="${id}">${subtoolsHtml}</div>
         </div>`;
       }
+
+      const icon = TOOL_ICONS[t.name] || "⚙";
+      const preview = t.detail ? esc(t.detail).slice(0, 80) : "";
+      let bodyHtml = "";
+
       if (t.name === "Edit" && t.old_string) {
-        return `<div class="chat-tool chat-tool-expanded">
-          <div class="chat-tool-header"><span class="chat-tool-name">Edit</span> <span class="chat-tool-file">${esc(t.detail)}</span></div>
-          <div class="chat-tool-diff">
-            <div class="diff-remove">${esc(t.old_string)}</div>
-            <div class="diff-add">${esc(t.new_string)}</div>
+        bodyHtml = `<div class="chat-tool-diff">
+          <div class="diff-remove">${esc(t.old_string)}</div>
+          <div class="diff-add">${esc(t.new_string)}</div>
+        </div>`;
+      } else if (t.name === "Bash" && t.detail) {
+        bodyHtml = `<code class="chat-tool-cmd">${esc(t.detail)}</code>`;
+      } else if (t.detail) {
+        bodyHtml = `<div style="padding:6px 10px;color:var(--text-muted);white-space:pre-wrap;word-break:break-all;">${esc(t.detail)}</div>`;
+      }
+
+      if (t.result) {
+        bodyHtml += `<div class="chat-tool-result">${esc(t.result)}</div>`;
+      }
+
+      // If no body content, render as a simple non-collapsible row
+      if (!bodyHtml) {
+        return `<div class="chat-tool-card">
+          <div class="chat-tool-card-header" style="cursor:default;">
+            <span class="chat-tool-icon">${icon}</span>
+            <span class="chat-tool-name">${esc(t.name)}</span>
+            <span class="chat-tool-preview">${preview}</span>
           </div>
         </div>`;
       }
-      if ((t.name === "Read" || t.name === "Write") && t.file) {
-        return `<div class="chat-tool"><span class="chat-tool-name">${esc(t.name)}</span><span class="chat-tool-input">${esc(t.detail)}</span></div>`;
+
+      const isExpanded = cardId && _expandedCards.has(cardId);
+      return `<div class="chat-tool-card${isExpanded ? ' expanded' : ''}" data-card-id="${cardId || ''}">
+        <div class="chat-tool-card-header" onclick="toggleToolCard(this)">
+          <span class="chat-tool-icon">${icon}</span>
+          <span class="chat-tool-name">${esc(t.name)}</span>
+          <span class="chat-tool-preview">${preview}</span>
+          <span class="chat-tool-chevron">▼</span>
+        </div>
+        <div class="chat-tool-card-body">${bodyHtml}</div>
+      </div>`;
+    }
+
+    function toggleToolCard(header) {
+      const card = header.parentElement;
+      card.classList.toggle("expanded");
+      const id = card.dataset.cardId;
+      if (id) {
+        if (card.classList.contains("expanded")) _expandedCards.add(id);
+        else _expandedCards.delete(id);
       }
-      if (t.name === "Bash" && t.detail) {
-        return `<div class="chat-tool chat-tool-expanded">
-          <div class="chat-tool-header"><span class="chat-tool-name">Bash</span></div>
-          <code class="chat-tool-cmd">${esc(t.detail)}</code>
-        </div>`;
-      }
-      return `<div class="chat-tool"><span class="chat-tool-name">${esc(t.name)}</span><span class="chat-tool-input">${esc(t.detail || "")}</span></div>`;
     }
 
     function formatText(s) {
@@ -2739,8 +2906,8 @@
         } else {
           highlighted = esc(code.trim());
         }
-        const langLabel = lang ? `<span class="chat-code-lang">${esc(lang)}</span>` : "";
-        codeBlocks.push(`<div class="chat-code-wrap"><div class="chat-code">${highlighted}</div>${langLabel}</div>`);
+        const header = `<div class="chat-code-header"><span class="chat-code-lang">${lang ? esc(lang) : "code"}</span><button class="chat-code-copy" onclick="copyCodeBlock(this)">Copy</button></div>`;
+        codeBlocks.push(`<div class="chat-code-wrap">${header}<div class="chat-code">${highlighted}</div></div>`);
         return `\x00CB${idx}\x00`;
       });
 
@@ -2763,6 +2930,9 @@
 
       // 5. Horizontal rules
       text = text.replace(/^---+$/gm, '<hr class="chat-divider">');
+
+      // 5b. Blockquotes
+      text = text.replace(/^&gt;\s?(.+)$/gm, '<div class="chat-blockquote">$1</div>');
 
       // 6. Bold
       text = text.replace(/\*\*([^*]+)\*\*/g, '<strong style="color:var(--text);font-weight:600;">$1</strong>');
@@ -2819,6 +2989,22 @@
       text = text.replace(/\x00IC(\d+)\x00/g, (_, i) => inlineCode[i]);
 
       return text;
+    }
+
+    function copyCodeBlock(btn) {
+      const code = btn.closest(".chat-code-wrap").querySelector(".chat-code").textContent;
+      navigator.clipboard.writeText(code);
+      btn.textContent = "Copied!";
+      btn.classList.add("copied");
+      setTimeout(() => { btn.textContent = "Copy"; btn.classList.remove("copied"); }, 1500);
+    }
+
+    function copyMessage(btn) {
+      const text = btn.closest(".chat-msg").querySelector(".chat-text")?.textContent || "";
+      navigator.clipboard.writeText(text);
+      btn.textContent = "Copied!";
+      btn.classList.add("copied");
+      setTimeout(() => { btn.textContent = "Copy"; btn.classList.remove("copied"); }, 1500);
     }
 
     // ── Notifications ──────────────────────────
