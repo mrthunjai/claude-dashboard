@@ -98,22 +98,26 @@ function renderToolCard(t, cardId) {
     bodyHtml += `<div class="chat-tool-result">${esc(t.result)}</div>`;
   }
 
+  const status = '<span class="chat-tool-status">✓</span>';
+
   if (!bodyHtml) {
-    return `<div class="chat-tool-card">
+    return `<div class="chat-tool-card" data-tool="${esc(t.name)}">
       <div class="chat-tool-card-header" style="cursor:default;">
         <span class="chat-tool-icon">${icon}</span>
         <span class="chat-tool-name">${esc(t.name)}</span>
         <span class="chat-tool-preview">${preview}</span>
+        ${status}
       </div>
     </div>`;
   }
 
   const isExpanded = cardId && _expandedCards.has(cardId);
-  return `<div class="chat-tool-card${isExpanded ? ' expanded' : ''}" data-card-id="${cardId || ''}">
+  return `<div class="chat-tool-card${isExpanded ? ' expanded' : ''}" data-tool="${esc(t.name)}" data-card-id="${cardId || ''}">
     <div class="chat-tool-card-header" onclick="toggleToolCard(this)">
       <span class="chat-tool-icon">${icon}</span>
       <span class="chat-tool-name">${esc(t.name)}</span>
       <span class="chat-tool-preview">${preview}</span>
+      ${status}
       <span class="chat-tool-chevron">▼</span>
     </div>
     <div class="chat-tool-card-body">${bodyHtml}</div>
