@@ -1,0 +1,249 @@
+// ── Chat Renderer ────────────────────────────────────────────
+// Pure rendering functions for chat messages, tool cards, and markdown.
+// Dependencies: window.esc (from index.html), hljs (CDN global)
+
+const TOOL_ICONS = { Bash: "$", Read: "👁", Write: "📄", Edit: "✏", Grep: "🔍", Glob: "🔍", Agent: "🤖", NotebookEdit: "📓" };
+const _expandedCards = new Set();
+
+function renderMessages(messages, provider) {
+  const assistantName = provider === "codex" ? "Codex" : "Claude";
+  let msgIdx = 0;
+  const html = messages.map(m => {
+    if (m.role === "user") {
+      return `<div class="chat-msg chat-user">
+        <div class="chat-role chat-role-user">
+          <div class="chat-avatar chat-avatar-user">Y</div>
+          <span>You</span>
+        </div>
+        <div class="chat-text">${formatText(m.text)}</div>
+      </div>`;
+    } else {
+      const mi = msgIdx++;
+      let toolsHtml = "";
+      if (m.tools && m.tools.length > 0) {
+        const toolCards = m.tools.map((t, ti) => renderToolCard(t, `m${mi}-t${ti}`)).join("");
+        if (m.tools.length > 3) {
+          const collapseId = `tc-m${mi}`;
+          const isGroupExpanded = _expandedCards.has(collapseId);
+          toolsHtml = `<div class="chat-tools-collapsible">
+            <div class="chat-tools-toggle" onclick="(function(e){
+              var el = document.getElementById('${collapseId}');
+              var chev = e.currentTarget.querySelector('.chat-tools-chevron');
+              el.classList.toggle('collapsed');
+              chev.classList.toggle('collapsed');
+              var id = '${collapseId}';
+              if (el.classList.contains('collapsed')) { _expandedCards.delete(id); } else { _expandedCards.add(id); }
+              e.currentTarget.querySelector('.chat-tools-label').textContent = el.classList.contains('collapsed') ? 'Used ${m.tools.length} tools' : 'Hide ${m.tools.length} tools';
+            })(event)">
+              <span class="chat-tools-chevron${isGroupExpanded ? '' : ' collapsed'}">&#9660;</span>
+              <span class="chat-tools-label">${isGroupExpanded ? 'Hide' : 'Used'} ${m.tools.length} tools</span>
+            </div>
+            <div class="chat-tools${isGroupExpanded ? '' : ' collapsed'}" id="${collapseId}">${toolCards}</div>
+          </div>`;
+        } else {
+          toolsHtml = `<div class="chat-tools">${toolCards}</div>`;
+        }
+      }
+      return `<div class="chat-msg chat-assistant">
+        <div class="chat-role chat-role-assistant">
+          <div class="chat-avatar chat-avatar-assistant">${assistantName[0]}</div>
+          <span>${assistantName}</span>
+          ${m.text ? '<button class="chat-msg-copy" onclick="copyMessage(this)">Copy</button>' : ''}
+        </div>
+        ${toolsHtml}
+        ${m.text ? `<div class="chat-text">${formatText(m.text)}</div>` : ""}
+      </div>`;
+    }
+  }).join("");
+  return `<div class="chat-view-inner">${html}</div>`;
+}
+
+function renderToolCard(t, cardId) {
+  const esc = window.esc;
+  if (t.name === "Agent" && t.subtools && t.subtools.length > 0) {
+    const id = 'sa-' + Math.random().toString(36).slice(2, 8);
+    const subtoolsHtml = t.subtools.map(renderToolCard).join("");
+    return `<div class="chat-subagent">
+      <div class="chat-subagent-header" onclick="(function(e){
+        var tools = document.getElementById('${id}');
+        var chev = e.currentTarget.querySelector('.chat-subagent-chevron');
+        tools.classList.toggle('collapsed');
+        chev.classList.toggle('collapsed');
+      })(event)">
+        <span class="chat-subagent-chevron">&#9660;</span>
+        <span>🤖 Agent</span>
+        <span class="chat-subagent-count">${esc(t.detail)}</span>
+        <span class="chat-subagent-count">(${t.subtools.length} tool calls)</span>
+      </div>
+      <div class="chat-subagent-tools" id="${id}">${subtoolsHtml}</div>
+    </div>`;
+  }
+
+  const icon = TOOL_ICONS[t.name] || "⚙";
+  const preview = t.detail ? esc(t.detail).slice(0, 80) : "";
+  let bodyHtml = "";
+
+  if (t.name === "Edit" && t.old_string) {
+    bodyHtml = `<div class="chat-tool-diff">
+      <div class="diff-remove">${esc(t.old_string)}</div>
+      <div class="diff-add">${esc(t.new_string)}</div>
+    </div>`;
+  } else if (t.name === "Bash" && t.detail) {
+    bodyHtml = `<code class="chat-tool-cmd">${esc(t.detail)}</code>`;
+  } else if (t.detail) {
+    bodyHtml = `<div style="padding:6px 10px;color:var(--text-muted);white-space:pre-wrap;word-break:break-all;">${esc(t.detail)}</div>`;
+  }
+
+  if (t.result) {
+    bodyHtml += `<div class="chat-tool-result">${esc(t.result)}</div>`;
+  }
+
+  if (!bodyHtml) {
+    return `<div class="chat-tool-card">
+      <div class="chat-tool-card-header" style="cursor:default;">
+        <span class="chat-tool-icon">${icon}</span>
+        <span class="chat-tool-name">${esc(t.name)}</span>
+        <span class="chat-tool-preview">${preview}</span>
+      </div>
+    </div>`;
+  }
+
+  const isExpanded = cardId && _expandedCards.has(cardId);
+  return `<div class="chat-tool-card${isExpanded ? ' expanded' : ''}" data-card-id="${cardId || ''}">
+    <div class="chat-tool-card-header" onclick="toggleToolCard(this)">
+      <span class="chat-tool-icon">${icon}</span>
+      <span class="chat-tool-name">${esc(t.name)}</span>
+      <span class="chat-tool-preview">${preview}</span>
+      <span class="chat-tool-chevron">▼</span>
+    </div>
+    <div class="chat-tool-card-body">${bodyHtml}</div>
+  </div>`;
+}
+
+function toggleToolCard(header) {
+  const card = header.parentElement;
+  card.classList.toggle("expanded");
+  const id = card.dataset.cardId;
+  if (id) {
+    if (card.classList.contains("expanded")) _expandedCards.add(id);
+    else _expandedCards.delete(id);
+  }
+}
+
+function formatText(s) {
+  if (!s) return "";
+  const esc = window.esc;
+
+  // 1. Extract fenced code blocks with syntax highlighting
+  const codeBlocks = [];
+  let text = s.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) => {
+    const idx = codeBlocks.length;
+    let highlighted;
+    if (typeof hljs !== "undefined") {
+      try {
+        highlighted = lang
+          ? hljs.highlight(code.trim(), { language: lang, ignoreIllegals: true }).value
+          : hljs.highlightAuto(code.trim()).value;
+      } catch { highlighted = esc(code.trim()); }
+    } else {
+      highlighted = esc(code.trim());
+    }
+    const header = `<div class="chat-code-header"><span class="chat-code-lang">${lang ? esc(lang) : "code"}</span><button class="chat-code-copy" onclick="copyCodeBlock(this)">Copy</button></div>`;
+    codeBlocks.push(`<div class="chat-code-wrap">${header}<div class="chat-code">${highlighted}</div></div>`);
+    return `\x00CB${idx}\x00`;
+  });
+
+  // 2. Extract inline code
+  const inlineCode = [];
+  text = text.replace(/`([^`]+)`/g, (_, code) => {
+    const idx = inlineCode.length;
+    inlineCode.push(`<code style="background:var(--tint-6);padding:1px 5px;border-radius:3px;font-size:12px;font-family:'SF Mono',monospace;">${esc(code)}</code>`);
+    return `\x00IC${idx}\x00`;
+  });
+
+  // 3. Escape HTML
+  text = esc(text);
+
+  // 4. Headers
+  text = text.replace(/^(#{1,3})\s+(.+)$/gm, (_, hashes, content) => {
+    const sizes = { 1: "18px", 2: "15px", 3: "13px" };
+    return `<div style="font-size:${sizes[hashes.length]};font-weight:600;color:var(--text);margin:12px 0 4px;">${content}</div>`;
+  });
+
+  // 5. Horizontal rules
+  text = text.replace(/^---+$/gm, '<hr class="chat-divider">');
+
+  // 5b. Blockquotes
+  text = text.replace(/^&gt;\s?(.+)$/gm, '<div class="chat-blockquote">$1</div>');
+
+  // 6. Bold
+  text = text.replace(/\*\*([^*]+)\*\*/g, '<strong style="color:var(--text);font-weight:600;">$1</strong>');
+
+  // 7. Italic
+  text = text.replace(/(?<!\*)\*([^*]+)\*(?!\*)/g, '<em style="color:var(--text-dim);">$1</em>');
+
+  // 8. Markdown links
+  text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" style="color:var(--blue);text-decoration:none;" target="_blank" rel="noopener">$1</a>');
+
+  // 8b. Plain URLs
+  text = text.replace(/(?<!="|">)(https?:\/\/[^\s<)"]+)/g, '<a href="$1" style="color:var(--blue);text-decoration:none;" target="_blank" rel="noopener">$1</a>');
+
+  // 9. Lists
+  const lines = text.split("\n");
+  const result = [];
+  let inUl = false, inOl = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const ulMatch = line.match(/^[\-\*]\s+(.+)/);
+    const olMatch = line.match(/^\d+\.\s+(.+)/);
+
+    if ((inUl || inOl) && line.trim() === "") {
+      const next = lines.slice(i + 1).find(l => l.trim() !== "");
+      if (next && (next.match(/^[\-\*]\s+/) || next.match(/^\d+\.\s+/))) continue;
+    }
+
+    if (ulMatch) {
+      if (inOl) { result.push("</ol>"); inOl = false; }
+      if (!inUl) { result.push('<ul style="margin:4px 0;padding-left:20px;list-style:disc;">'); inUl = true; }
+      result.push(`<li style="margin:2px 0;">${ulMatch[1]}</li>`);
+    } else if (olMatch) {
+      if (inUl) { result.push("</ul>"); inUl = false; }
+      if (!inOl) { result.push('<ol style="margin:4px 0;padding-left:20px;">'); inOl = true; }
+      result.push(`<li style="margin:2px 0;">${olMatch[1]}</li>`);
+    } else {
+      if (inUl) { result.push("</ul>"); inUl = false; }
+      if (inOl) { result.push("</ol>"); inOl = false; }
+      result.push(line);
+    }
+  }
+  if (inUl) result.push("</ul>");
+  if (inOl) result.push("</ol>");
+
+  text = result.join("\n");
+
+  // 10. Newlines to <br>
+  text = text.replace(/\n/g, "<br>");
+
+  // 11. Restore placeholders
+  text = text.replace(/\x00CB(\d+)\x00/g, (_, i) => codeBlocks[i]);
+  text = text.replace(/\x00IC(\d+)\x00/g, (_, i) => inlineCode[i]);
+
+  return text;
+}
+
+function copyCodeBlock(btn) {
+  const code = btn.closest(".chat-code-wrap").querySelector(".chat-code").textContent;
+  navigator.clipboard.writeText(code);
+  btn.textContent = "Copied!";
+  btn.classList.add("copied");
+  setTimeout(() => { btn.textContent = "Copy"; btn.classList.remove("copied"); }, 1500);
+}
+
+function copyMessage(btn) {
+  const text = btn.closest(".chat-msg").querySelector(".chat-text")?.textContent || "";
+  navigator.clipboard.writeText(text);
+  btn.textContent = "Copied!";
+  btn.classList.add("copied");
+  setTimeout(() => { btn.textContent = "Copy"; btn.classList.remove("copied"); }, 1500);
+}
