@@ -5,8 +5,10 @@
 const TOOL_ICONS = { Bash: "$", Read: "👁", Write: "📄", Edit: "✏", Grep: "🔍", Glob: "🔍", Agent: "🤖", NotebookEdit: "📓" };
 const _expandedCards = new Set();
 
-function renderMessages(messages, provider) {
+function renderMessages(messages, provider, opts) {
+  // opts: { waitingApproval, ptyId } — for interactive sessions with pending approval
   const assistantName = provider === "codex" ? "Codex" : "Claude";
+  const { waitingApproval, ptyId } = opts || {};
   let msgIdx = 0;
   const html = messages.map(m => {
     if (m.role === "user") {
@@ -19,9 +21,14 @@ function renderMessages(messages, provider) {
       </div>`;
     } else {
       const mi = msgIdx++;
+      const isLastMsg = m === messages[messages.length - 1];
       let toolsHtml = "";
       if (m.tools && m.tools.length > 0) {
-        const toolCards = m.tools.map((t, ti) => renderToolCard(t, `m${mi}-t${ti}`)).join("");
+        const toolCards = m.tools.map((t, ti) => {
+          // Last tool of last message gets approval buttons when waiting
+          const isPending = waitingApproval && isLastMsg && ti === m.tools.length - 1 ? ptyId : null;
+          return renderToolCard(t, `m${mi}-t${ti}`, isPending);
+        }).join("");
         if (m.tools.length > 3) {
           const collapseId = `tc-m${mi}`;
           const isGroupExpanded = _expandedCards.has(collapseId);
@@ -58,7 +65,7 @@ function renderMessages(messages, provider) {
   return `<div class="chat-view-inner">${html}</div>`;
 }
 
-function renderToolCard(t, cardId) {
+function renderToolCard(t, cardId, pending) {
   const esc = window.esc;
   if (t.name === "Agent" && t.subtools && t.subtools.length > 0) {
     const id = 'sa-' + Math.random().toString(36).slice(2, 8);
@@ -101,7 +108,9 @@ function renderToolCard(t, cardId) {
     bodyHtml += `<div class="chat-tool-result">${esc(t.result)}</div>`;
   }
 
-  const status = '';
+  const status = pending
+    ? `<span class="chat-tool-approve" onclick="event.stopPropagation();approvePty('${pending}')" title="Allow">✓</span><span class="chat-tool-deny" onclick="event.stopPropagation();denyPty('${pending}')" title="Deny">✗</span>`
+    : '';
 
   if (!bodyHtml) {
     return `<div class="chat-tool-card" data-tool="${esc(t.name)}">

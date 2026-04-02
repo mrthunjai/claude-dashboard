@@ -202,6 +202,42 @@
   flex-shrink: 0;
   opacity: 0.5;
 }
+
+/* Pending approval state */
+.chat-tool-card:has(.chat-tool-approve) {
+  border-left-color: var(--amber, #f59e0b) !important;
+  background: rgba(245, 158, 11, 0.04);
+}
+.chat-tool-approve, .chat-tool-deny {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  transition: all 0.12s;
+}
+.chat-tool-approve {
+  color: var(--green, #3fb950);
+  background: rgba(63, 185, 80, 0.06);
+}
+.chat-tool-approve:hover {
+  background: rgba(63, 185, 80, 0.15);
+  border-color: var(--green, #3fb950);
+}
+.chat-tool-deny {
+  color: #f87171;
+  background: rgba(248, 113, 113, 0.06);
+}
+.chat-tool-deny:hover {
+  background: rgba(248, 113, 113, 0.15);
+  border-color: #f87171;
+}
 .chat-tool-card.expanded .chat-tool-chevron { transform: rotate(180deg); opacity: 0.8; }
 .chat-tool-card-body {
   display: none;

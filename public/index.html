@@ -2105,7 +2105,9 @@
       if (key === _lastPtyChatKey) return;
       _lastPtyChatKey = key;
 
-      chatView.innerHTML = renderMessages(messages, s?.provider);
+      chatView.innerHTML = renderMessages(messages, s?.provider, {
+        waitingApproval: s.waitingApproval, ptyId: id
+      });
 
       // Thinking animation when session is actively working (not idle, not exited, not waiting)
       const assistantLabel = s?.provider === "codex" ? "Codex" : "Claude";
@@ -2123,29 +2125,18 @@
           </div>`);
       }
 
-      // Approval card for interactive sessions with direct Allow/Deny
-      if (s.waitingApproval) {
-        const last = messages[messages.length - 1];
-        const pendingTool = last?.tools?.[last.tools.length - 1];
-        chatView.innerHTML += `
-          <div class="chat-msg" style="margin-top:12px;">
-            <div style="border:1px solid rgba(245,158,11,0.3); border-radius:10px; padding:14px 16px; background:rgba(245,158,11,0.04);">
-              <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
-                <div style="width:8px;height:8px;border-radius:50%;background:var(--amber);box-shadow:0 0 6px var(--amber-glow);"></div>
-                <span style="font-size:12px;font-weight:600;color:var(--amber);">Waiting for approval</span>
-              </div>
-              ${pendingTool ? `
-                <div style="font-size:12px;color:var(--text-dim);margin-bottom:6px;">${s.provider === "codex" ? "Codex" : "Claude"} wants to run:</div>
-                <code class="chat-tool-cmd">${esc(pendingTool.name)}${pendingTool.detail ? ": " + esc(pendingTool.detail) : ""}</code>
-              ` : `
-                <div style="font-size:12px;color:var(--text-dim);">${esc(s.approvalDetail || "Tool call pending")}</div>
-              `}
-              <div class="approval-row" style="margin-top:10px;">
-                <button class="btn-allow" onclick="approvePty('${id}')">Allow</button>
-                <button class="btn-deny-small" onclick="denyPty('${id}')">Deny</button>
-              </div>
+      // Approval is now handled by ✓/✗ buttons on the pending tool card
+      if (s.waitingApproval && !messages[messages.length - 1]?.tools?.length) {
+        // Fallback: if no tool card to attach buttons to, show inline approval
+        chatView.querySelector(".chat-view-inner")?.insertAdjacentHTML("beforeend", `
+          <div class="chat-msg" style="margin-top:8px;">
+            <div style="display:flex;align-items:center;gap:8px;padding:8px 0;">
+              <div style="width:6px;height:6px;border-radius:50%;background:var(--amber);"></div>
+              <span style="font-size:11px;color:var(--amber);">Waiting for approval</span>
+              <button class="btn-allow" style="margin-left:auto;" onclick="approvePty('${id}')">Allow</button>
+              <button class="btn-deny-small" onclick="denyPty('${id}')">Deny</button>
             </div>
-          </div>`;
+          </div>`);
       }
 
       const isFirstLoad = !chatView.dataset.loaded;
@@ -2172,16 +2163,9 @@
 
       if (s.waitingApproval) {
         bar.innerHTML = `
-          <div style="display:flex; align-items:center; gap:10px; padding:12px 16px; border-top:1px solid rgba(245,158,11,0.2); background:rgba(245,158,11,0.04);">
-            <div style="width:8px;height:8px;border-radius:50%;background:var(--amber);box-shadow:0 0 6px var(--amber-glow);flex-shrink:0;"></div>
-            <div style="flex:1;min-width:0;">
-              <div style="font-size:12px;color:var(--amber);font-weight:500;">Waiting for approval</div>
-              <div style="font-size:11px;color:var(--text-muted);font-family:'SF Mono',monospace;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(s.approvalDetail || "")}</div>
-            </div>
-            <div style="display:flex;gap:8px;flex-shrink:0;">
-              <button class="btn-allow" onclick="approvePty('${s.id}')">Allow</button>
-              <button class="btn-deny-small" onclick="denyPty('${s.id}')">Deny</button>
-            </div>
+          <div style="display:flex; align-items:center; gap:8px; padding:8px 16px; border-top:1px solid rgba(245,158,11,0.2); background:rgba(245,158,11,0.04);">
+            <div style="width:6px;height:6px;border-radius:50%;background:var(--amber);flex-shrink:0;"></div>
+            <div style="font-size:11px;color:var(--amber);">Waiting for approval — use ✓/✗ on the tool card above</div>
           </div>`;
       } else if (s.activity === "idle" || s.status === "exited") {
         bar.innerHTML = `
