@@ -3,6 +3,18 @@
 // Dependencies: window.esc (from index.html), hljs (CDN global)
 
 const TOOL_ICONS = { Bash: "$", Read: "👁", Write: "📄", Edit: "✏", Grep: "🔍", Glob: "🔍", Agent: "🤖", NotebookEdit: "📓" };
+
+function formatMsgTime(ts) {
+  if (!ts) return "";
+  try {
+    const d = new Date(ts);
+    const now = new Date();
+    const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    if (d.toDateString() === now.toDateString()) return time;
+    if (d.toDateString() === new Date(now - 86400000).toDateString()) return `Yesterday ${time}`;
+    return `${d.toLocaleDateString([], { month: "short", day: "numeric" })} ${time}`;
+  } catch { return ""; }
+}
 const _expandedCards = new Set();
 
 function renderMessages(messages, provider, opts) {
@@ -12,10 +24,12 @@ function renderMessages(messages, provider, opts) {
   let msgIdx = 0;
   const html = messages.map(m => {
     if (m.role === "user") {
+      const userTime = formatMsgTime(m.ts);
       return `<div class="chat-msg chat-user">
         <div class="chat-role chat-role-user">
           <div class="chat-avatar chat-avatar-user">Y</div>
           <span>You</span>
+          ${userTime ? `<span class="chat-timestamp">${userTime}</span>` : ''}
         </div>
         <div class="chat-text">${formatText(m.text)}</div>
       </div>`;
@@ -51,10 +65,12 @@ function renderMessages(messages, provider, opts) {
           toolsHtml = `<div class="chat-tools">${toolCards}</div>`;
         }
       }
+      const assistantTime = formatMsgTime(m.ts);
       return `<div class="chat-msg chat-assistant">
         <div class="chat-role chat-role-assistant">
           <div class="chat-avatar chat-avatar-assistant">${assistantName[0]}</div>
           <span>${assistantName}</span>
+          ${assistantTime ? `<span class="chat-timestamp">${assistantTime}</span>` : ''}
           ${m.text ? '<button class="chat-msg-copy" onclick="copyMessage(this)">Copy</button>' : ''}
         </div>
         ${toolsHtml}

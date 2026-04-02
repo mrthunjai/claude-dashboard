@@ -1269,7 +1269,7 @@ function getTranscriptFromFile(filePath) {
           const text = typeof entry.message.content === "string"
             ? entry.message.content
             : entry.message.content.filter(b => b.type === "text").map(b => b.text).join("\n");
-          if (text.trim()) messages.push({ role: "user", text: text.slice(0, 2000) });
+          if (text.trim()) messages.push({ role: "user", text: text.slice(0, 2000), ts: entry.timestamp });
         } else if (role === "assistant" && Array.isArray(entry.message.content)) {
           const textParts = [], tools = [];
           for (const block of entry.message.content) {
@@ -1290,7 +1290,7 @@ function getTranscriptFromFile(filePath) {
             if (!text && tools.length > 0 && prev && prev.role === "assistant" && !prev.text && prev.tools?.length > 0) {
               prev.tools.push(...tools);
             } else {
-              messages.push({ role: "assistant", text, tools });
+              messages.push({ role: "assistant", text, tools, ts: entry.timestamp });
             }
           }
         }
@@ -1319,7 +1319,7 @@ function getCodexTranscriptFromFile(filePath) {
               const text = block.text.trim();
               // Skip system/environment context blocks
               if (text.startsWith("<") || text.startsWith("#") || text.startsWith("AGENTS")) continue;
-              if (text.length > 0) messages.push({ role: "user", text: text.slice(0, 2000) });
+              if (text.length > 0) messages.push({ role: "user", text: text.slice(0, 2000), ts: entry.timestamp });
             }
           }
         } else if (p.role === "assistant") {
@@ -1336,7 +1336,7 @@ function getCodexTranscriptFromFile(filePath) {
           }
           if (textParts.length > 0 || tools.length > 0) {
             const text = textParts.join("\n").slice(0, 2000);
-            messages.push({ role: "assistant", text, tools });
+            messages.push({ role: "assistant", text, tools, ts: entry.timestamp });
           }
         }
       } catch {}

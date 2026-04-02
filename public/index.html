@@ -2094,7 +2094,7 @@
       if (!chatView) return;
 
       if (messages.length === 0) {
-        chatView.innerHTML = '<div class="chat-loading">No messages yet</div>';
+        chatView.innerHTML = '<div class="chat-empty"><div class="chat-empty-icon">💬</div><div class="chat-empty-title">No messages yet</div><div class="chat-empty-desc">Messages will appear here as the session progresses</div></div>';
         _lastPtyChatKey = "";
         return;
       }
@@ -2306,7 +2306,7 @@
       if (!chatView) return;
 
       if (messages.length === 0) {
-        chatView.innerHTML = '<div class="chat-loading">No messages found</div>';
+        chatView.innerHTML = '<div class="chat-empty"><div class="chat-empty-icon">📋</div><div class="chat-empty-title">No messages found</div><div class="chat-empty-desc">This session\'s transcript is empty or hasn\'t been written yet</div></div>';
         _lastExtChatKey = "";
         return;
       }

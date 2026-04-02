@@ -27,6 +27,29 @@
   text-align: center;
   padding: 60px;
 }
+.chat-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 80px 24px;
+  gap: 8px;
+}
+.chat-empty-icon {
+  font-size: 28px;
+  opacity: 0.3;
+  margin-bottom: 4px;
+}
+.chat-empty-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.chat-empty-desc {
+  font-size: 11px;
+  color: var(--text-muted);
+  opacity: 0.6;
+}
 
 /* ── Messages ────────────────────────── */
 .chat-msg {
@@ -72,6 +95,13 @@
 
 .chat-role-user { color: var(--text-dim); }
 .chat-role-assistant { color: var(--text-dim); }
+
+.chat-timestamp {
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--text-muted);
+  opacity: 0.5;
+}
 
 .chat-text {
   font-size: 13px;
