@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld("api", {
   listBranches: (cwd) => ipcRenderer.invoke("list_branches", cwd),
   ptyList: () => ipcRenderer.invoke("pty_list"),
   getTranscript: (id) => ipcRenderer.invoke("get_transcript", id),
+  searchTranscripts: (query) => ipcRenderer.invoke("search_transcripts", query),
   ptyCreate: (opts) => ipcRenderer.invoke("pty_create", opts),
   ptyResume: (opts) => ipcRenderer.invoke("pty_resume", opts),
   ptyReplay: (id) => ipcRenderer.invoke("pty_replay", id),

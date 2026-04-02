@@ -870,6 +870,22 @@
     .search-bar input:focus { border-color: var(--accent-30); }
     .search-bar input::placeholder { color: var(--text-muted); }
 
+    .transcript-match {
+      border-left: 3px solid var(--accent-25);
+      cursor: pointer;
+    }
+    .transcript-match .card-message mark {
+      background: var(--amber, #f59e0b);
+      color: var(--bg);
+      padding: 0 2px;
+      border-radius: 2px;
+    }
+    .search-results-header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
     .search-wrap {
       position: relative;
     }
@@ -1113,9 +1129,10 @@
       <div class="search-bar">
         <div class="search-wrap">
           <span class="search-icon">&#x1F50D;</span>
-          <input type="text" id="search-input" placeholder="Search sessions...  ⌘K" oninput="onSearch()">
+          <input type="text" id="search-input" placeholder="Search sessions & transcripts  ⌘K" oninput="onSearch()">
         </div>
       </div>
+      <div id="search-results-section"></div>
       <div id="interactive-section"></div>
       <div id="waiting-section"></div>
       <div id="active-section"></div>
@@ -1233,6 +1250,8 @@
     let selectedPty = null;
     let selectedExternal = null;
     let searchQuery = "";
+    let transcriptSearchResults = null;
+    let transcriptSearching = false;
     let ptyChatRefreshTimer = null;
 
     // ── Sidebar collapse/expand ─────────────────────
@@ -2407,9 +2426,65 @@
       return `${w}w`;
     }
 
+    let _searchDebounce = null;
     function onSearch() {
       searchQuery = (document.getElementById("search-input")?.value || "").toLowerCase().trim();
+      transcriptSearchResults = null;
       render();
+      if (_searchDebounce) clearTimeout(_searchDebounce);
+      if (searchQuery.length >= 3) {
+        _searchDebounce = setTimeout(() => triggerTranscriptSearch(), 400);
+      }
+    }
+
+    async function triggerTranscriptSearch() {
+      const query = (document.getElementById("search-input")?.value || "").trim();
+      if (query.length < 2) return;
+      transcriptSearching = true;
+      render();
+      try {
+        transcriptSearchResults = await window.api.searchTranscripts(query);
+      } catch { transcriptSearchResults = []; }
+      transcriptSearching = false;
+      render();
+    }
+
+    function escapeRegex(str) {
+      return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+
+    function navigateToSearchResult(sessionId, isPty) {
+      if (isPty) {
+        if (interactiveSessions.has(sessionId)) { selectPty(sessionId); renderSidebar(); }
+      } else {
+        if (monitored.has(sessionId)) { selectExternal(sessionId); renderSidebar(); }
+      }
+    }
+
+    function renderTranscriptSearchResults(results) {
+      const cards = results.slice(0, 20).map(r => {
+        let snippet = esc(r.snippet);
+        try {
+          snippet = snippet.replace(new RegExp(`(${escapeRegex(esc(searchQuery))})`, "gi"), '<mark>$1</mark>');
+        } catch {}
+        return `<div class="card transcript-match" onclick="navigateToSearchResult('${esc(r.sessionId)}', ${!!r.isPty})">
+          <div class="card-row-1">
+            <div class="card-identity">
+              <span class="card-folder">${esc(r.folderName)}</span>
+              ${r.provider === "codex" ? '<span class="card-type card-type-codex">CODEX</span>' : ''}
+            </div>
+            <span style="font-size:10px;color:var(--text-muted);">${r.matchCount} match${r.matchCount !== 1 ? "es" : ""}</span>
+          </div>
+          ${r.title ? `<div class="card-title">${esc(r.title)}</div>` : ""}
+          <div class="card-message" style="font-size:11px;color:var(--text-muted);font-style:italic;">...${snippet}...</div>
+        </div>`;
+      }).join("");
+
+      return `<div class="section-label search-results-header">
+        <span>Transcript Matches</span>
+        <span style="font-weight:400;color:var(--text-muted);font-size:9px;">${results.length}</span>
+      </div>
+      <div class="section-cards">${cards}</div>`;
     }
 
     function matchesSearch(s) {
@@ -2432,6 +2507,18 @@
     window.esc = esc;
 
     function render() {
+      // Transcript search results (appear automatically when typing 3+ chars)
+      const searchResultsDiv = document.getElementById("search-results-section");
+      if (transcriptSearching) {
+        searchResultsDiv.innerHTML = '<div class="section-label" style="color:var(--text-muted);">Searching transcripts…</div>';
+      } else if (transcriptSearchResults && transcriptSearchResults.length > 0) {
+        searchResultsDiv.innerHTML = renderTranscriptSearchResults(transcriptSearchResults);
+      } else if (transcriptSearchResults !== null && searchQuery.length >= 3) {
+        searchResultsDiv.innerHTML = '<div class="section-label" style="color:var(--text-muted);">No transcript matches</div>';
+      } else {
+        searchResultsDiv.innerHTML = "";
+      }
+
       // Interactive section
       const iList = [...interactiveSessions.values()].filter(s =>
         !searchQuery || matchesSearch(s)
@@ -2996,6 +3083,7 @@
       const inChatInput = document.activeElement === document.getElementById("pty-chat-textarea");
       if (inSearch && !e.metaKey) {
         if (e.key === "Escape") { document.getElementById("search-input").blur(); e.preventDefault(); }
+        if (e.key === "Enter") { e.preventDefault(); triggerTranscriptSearch(); }
         return;
       }
       if (inChatInput && !e.metaKey) {

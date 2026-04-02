@@ -1352,6 +1352,66 @@ function getTranscript(sessionId) {
   return getTranscriptFromFile(session.filePath);
 }
 
+function searchSessionFile(filePath, provider, lowerQuery) {
+  try {
+    const stat = fs.statSync(filePath);
+    const maxBytes = 200000;
+    let content;
+    if (stat.size <= maxBytes) {
+      content = fs.readFileSync(filePath, "utf-8");
+    } else {
+      const fd = fs.openSync(filePath, "r");
+      const buf = Buffer.alloc(maxBytes);
+      fs.readSync(fd, buf, 0, maxBytes, stat.size - maxBytes);
+      fs.closeSync(fd);
+      content = buf.toString("utf-8");
+    }
+
+    const lines = content.split("\n");
+    const texts = [];
+    for (const line of lines) {
+      try {
+        const entry = JSON.parse(line);
+        if (provider === "codex") {
+          if (entry.type === "response_item" && entry.payload?.content) {
+            for (const block of entry.payload.content) {
+              if ((block.type === "input_text" || block.type === "output_text" || block.type === "text") && block.text) {
+                texts.push(block.text);
+              }
+            }
+          }
+        } else {
+          if (entry.message?.content) {
+            if (typeof entry.message.content === "string") {
+              texts.push(entry.message.content);
+            } else if (Array.isArray(entry.message.content)) {
+              for (const block of entry.message.content) {
+                if (block.type === "text" && block.text) texts.push(block.text);
+              }
+            }
+          }
+        }
+      } catch {}
+    }
+
+    const fullText = texts.join("\n");
+    const lowerText = fullText.toLowerCase();
+    let count = 0, idx = 0;
+    let firstIdx = -1;
+    while ((idx = lowerText.indexOf(lowerQuery, idx)) !== -1) {
+      if (firstIdx === -1) firstIdx = idx;
+      count++;
+      idx += lowerQuery.length;
+    }
+
+    if (count === 0) return null;
+    const start = Math.max(0, firstIdx - 40);
+    const end = Math.min(fullText.length, firstIdx + lowerQuery.length + 80);
+    const snippet = fullText.slice(start, end).replace(/\n/g, " ");
+    return { snippet, count };
+  } catch { return null; }
+}
+
 // ── IPC Handlers ─────────────────────────────────────────────
 
 function setupIPC() {
@@ -1594,6 +1654,41 @@ function setupIPC() {
   // Fire-and-forget handlers
   ipcMain.on("dismiss", (_, id) => dismissSession(id));
   ipcMain.on("restore", (_, id) => restoreSession(id));
+  ipcMain.handle("search_transcripts", async (_, query) => {
+    if (!query || query.length < 2) return [];
+    const lowerQuery = query.toLowerCase();
+    const results = [];
+
+    // Search monitored sessions
+    for (const [id, s] of sessions) {
+      if (interactiveSessionIds.has(id)) continue;
+      const match = searchSessionFile(s.filePath, s.provider || "claude", lowerQuery);
+      if (match) {
+        results.push({ sessionId: id, folderName: s.folderName, title: s.title || titleCache[id] || "",
+          snippet: match.snippet, matchCount: match.count, provider: s.provider || "claude" });
+      }
+    }
+
+    // Search interactive sessions
+    for (const [ptyId, inst] of interactive) {
+      let jsonlPath;
+      if (inst.provider === "codex") {
+        jsonlPath = inst.jsonlPath;
+      } else if (inst.sessionUuid) {
+        const encodedCwd = inst.cwd.replace(/\//g, "-");
+        jsonlPath = path.join(CLAUDE_HOME, encodedCwd, inst.sessionUuid + ".jsonl");
+      }
+      if (!jsonlPath || !fs.existsSync(jsonlPath)) continue;
+      const match = searchSessionFile(jsonlPath, inst.provider || "claude", lowerQuery);
+      if (match) {
+        results.push({ sessionId: ptyId, folderName: inst.folderName, title: inst.title || titleCache[inst.sessionUuid] || "",
+          snippet: match.snippet, matchCount: match.count, provider: inst.provider || "claude", isPty: true });
+      }
+    }
+
+    return results.sort((a, b) => b.matchCount - a.matchCount);
+  });
+
   ipcMain.on("reload", () => reloadSessions());
   ipcMain.on("set_show_headless", (_, val) => {
     showHeadless = val;
