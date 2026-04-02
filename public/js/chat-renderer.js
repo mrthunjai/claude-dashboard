@@ -31,7 +31,7 @@ function renderMessages(messages, provider, opts) {
           <span>You</span>
           ${userTime ? `<span class="chat-timestamp">${userTime}</span>` : ''}
         </div>
-        <div class="chat-text">${formatText(m.text)}</div>
+        <div class="chat-text">${formatText(m.text?.trim())}</div>
       </div>`;
     } else {
       const mi = msgIdx++;
@@ -74,7 +74,7 @@ function renderMessages(messages, provider, opts) {
           ${m.text ? '<button class="chat-msg-copy" onclick="copyMessage(this)">Copy</button>' : ''}
         </div>
         ${toolsHtml}
-        ${m.text ? `<div class="chat-text">${formatText(m.text)}</div>` : ""}
+        ${m.text ? `<div class="chat-text">${formatText(m.text?.trim())}</div>` : ""}
       </div>`;
     }
   }).join("");
@@ -121,7 +121,7 @@ function renderToolCard(t, cardId, pending) {
   }
 
   if (t.result) {
-    bodyHtml += `<div class="chat-tool-result">${esc(t.result)}</div>`;
+    bodyHtml += `<div class="chat-tool-result${t.isError ? ' chat-tool-error' : ''}">${esc(t.result)}</div>`;
   }
 
   const status = pending

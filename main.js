@@ -1276,6 +1276,7 @@ function getTranscriptFromFile(filePath) {
             if (block.type === "text" && block.text) textParts.push(block.text);
             if (block.type === "tool_use") {
               const toolInfo = richToolSummary(block.name, block.input);
+              toolInfo._id = block.id; // track for tool_result matching
               if (block.name === "Agent" && subagentIndex < subagentFiles.length) {
                 toolInfo.subtools = getSubagentTools(subagentFiles[subagentIndex]);
                 subagentIndex++;
@@ -1285,12 +1286,32 @@ function getTranscriptFromFile(filePath) {
           }
           if (textParts.length > 0 || tools.length > 0) {
             const text = textParts.join("\n").slice(0, 2000);
-            // Merge consecutive tool-only assistant messages
             const prev = messages[messages.length - 1];
             if (!text && tools.length > 0 && prev && prev.role === "assistant" && !prev.text && prev.tools?.length > 0) {
               prev.tools.push(...tools);
             } else {
               messages.push({ role: "assistant", text, tools, ts: entry.timestamp });
+            }
+          }
+        }
+        // Capture tool results and attach to the matching tool
+        if (entry.type === "tool_result" || (role === "user" && entry.message?.content)) {
+          const content = entry.message?.content;
+          if (Array.isArray(content)) {
+            for (const block of content) {
+              if (block.type === "tool_result" && block.tool_use_id) {
+                // Find the tool in the last assistant message
+                const lastAssistant = [...messages].reverse().find(m => m.role === "assistant" && m.tools?.length);
+                if (lastAssistant) {
+                  const tool = lastAssistant.tools.find(t => t._id === block.tool_use_id);
+                  if (tool) {
+                    const resultText = typeof block.content === "string" ? block.content
+                      : Array.isArray(block.content) ? block.content.filter(b => b.type === "text").map(b => b.text).join("\n") : "";
+                    tool.result = resultText.slice(0, 500);
+                    tool.isError = block.is_error || false;
+                  }
+                }
+              }
             }
           }
         }

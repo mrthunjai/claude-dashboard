@@ -1821,18 +1821,22 @@
         if (btnTerminal) btnTerminal.classList.remove("active");
         if (btnChat) btnChat.classList.add("active");
 
+        _ptyChatMsgCount = 0; _ptyChatLastText = "";
         loadPtyTranscript(id);
         updatePtyChatStatusBar(s);
         if (ptyChatRefreshTimer) clearInterval(ptyChatRefreshTimer);
         ptyChatRefreshTimer = setInterval(() => {
           if (selectedPty === id && s.chatMode) {
+            // Skip refresh while user is actively typing
+            const ta = document.getElementById("pty-chat-textarea");
+            if (ta && document.activeElement === ta && ta.value.trim()) return;
             loadPtyTranscript(id);
             updatePtyChatStatusBar(s);
           } else {
             clearInterval(ptyChatRefreshTimer);
             ptyChatRefreshTimer = null;
           }
-        }, 3000);
+        }, 5000);
 
         const ta = document.getElementById("pty-chat-textarea");
         if (ta) ta.focus();
@@ -2104,7 +2108,8 @@
       showPtyTranscript(id, messages);
     }
 
-    let _lastPtyChatKey = "";
+    let _ptyChatMsgCount = 0;
+    let _ptyChatLastText = "";
     function showPtyTranscript(id, messages) {
       if (selectedPty !== id) return;
       const s = interactiveSessions.get(id);
@@ -2113,27 +2118,84 @@
       if (!chatView) return;
 
       if (messages.length === 0) {
-        chatView.innerHTML = '<div class="chat-empty"><div class="chat-empty-icon">💬</div><div class="chat-empty-title">No messages yet</div><div class="chat-empty-desc">Messages will appear here as the session progresses</div></div>';
-        _lastPtyChatKey = "";
+        if (_ptyChatMsgCount !== 0) {
+          chatView.innerHTML = '<div class="chat-empty"><div class="chat-empty-icon">💬</div><div class="chat-empty-title">No messages yet</div><div class="chat-empty-desc">Messages will appear here as the session progresses</div></div>';
+          _ptyChatMsgCount = 0;
+          _ptyChatLastText = "";
+        }
         return;
       }
 
-      // Skip re-render if messages haven't changed
       const lastMsg = messages[messages.length - 1];
-      const key = `${messages.length}:${s.activity}:${s.waitingApproval}:${(lastMsg?.text || "").slice(0, 50)}`;
-      if (key === _lastPtyChatKey) return;
-      _lastPtyChatKey = key;
+      const lastText = (lastMsg?.text || "").slice(0, 100);
+      const lastToolCount = lastMsg?.tools?.length || 0;
+      const msgKey = `${messages.length}:${lastText}:${lastToolCount}`;
 
-      chatView.innerHTML = renderMessages(messages, s?.provider, {
-        waitingApproval: s.waitingApproval, ptyId: id
-      });
+      // Only rebuild messages when content actually changed
+      if (msgKey !== _ptyChatLastText) {
+        _ptyChatLastText = msgKey;
+        const wasNearBottom = chatView.scrollHeight - chatView.scrollTop - chatView.clientHeight < 150;
 
-      // Thinking animation when session is actively working (not idle, not exited, not waiting)
+        if (_ptyChatMsgCount === 0 || messages.length < _ptyChatMsgCount) {
+          // First load or messages decreased (new session) — full render
+          chatView.innerHTML = renderMessages(messages, s?.provider, {
+            waitingApproval: s.waitingApproval, ptyId: id
+          });
+        } else if (messages.length > _ptyChatMsgCount) {
+          // New messages — append only the new ones
+          const inner = chatView.querySelector(".chat-view-inner");
+          if (inner) {
+            // Remove ephemeral elements (thinking dots, approval fallback)
+            inner.querySelectorAll(".chat-ephemeral").forEach(el => el.remove());
+            const newMsgs = messages.slice(_ptyChatMsgCount);
+            const newHtml = renderMessages(newMsgs, s?.provider, {
+              waitingApproval: s.waitingApproval, ptyId: id
+            });
+            // Extract inner content (strip the wrapper div)
+            const temp = document.createElement("div");
+            temp.innerHTML = newHtml;
+            const newInner = temp.querySelector(".chat-view-inner");
+            if (newInner) {
+              inner.insertAdjacentHTML("beforeend", newInner.innerHTML);
+            }
+          }
+        } else {
+          // Same count but content changed (last message updated) — update last message only
+          const inner = chatView.querySelector(".chat-view-inner");
+          if (inner) {
+            inner.querySelectorAll(".chat-ephemeral").forEach(el => el.remove());
+            const lastMsgEl = inner.querySelector(".chat-msg:last-child");
+            if (lastMsgEl) {
+              const updatedMsgs = [messages[messages.length - 1]];
+              const updatedHtml = renderMessages(updatedMsgs, s?.provider, {
+                waitingApproval: s.waitingApproval, ptyId: id
+              });
+              const temp = document.createElement("div");
+              temp.innerHTML = updatedHtml;
+              const newMsg = temp.querySelector(".chat-msg");
+              if (newMsg) lastMsgEl.replaceWith(newMsg);
+            }
+          }
+        }
+
+        _ptyChatMsgCount = messages.length;
+
+        // Auto-scroll if near bottom
+        const isFirstLoad = !chatView.dataset.loaded;
+        if (isFirstLoad || wasNearBottom) chatView.scrollTop = chatView.scrollHeight;
+        chatView.dataset.loaded = "1";
+      }
+
+      // Always update ephemeral elements (thinking dots, approval) without touching messages
+      const inner = chatView.querySelector(".chat-view-inner");
+      if (!inner) return;
+      inner.querySelectorAll(".chat-ephemeral").forEach(el => el.remove());
+
       const assistantLabel = s?.provider === "codex" ? "Codex" : "Claude";
       const isActive = s && !s.waitingApproval && s.status !== "exited" && s.activity && s.activity !== "idle";
       if (isActive) {
-        chatView.querySelector(".chat-view-inner")?.insertAdjacentHTML("beforeend", `
-          <div class="chat-msg chat-assistant">
+        inner.insertAdjacentHTML("beforeend", `
+          <div class="chat-msg chat-assistant chat-ephemeral">
             <div class="chat-role chat-role-assistant">
               <div class="chat-avatar chat-avatar-assistant">${assistantLabel[0]}</div>
               <span>${assistantLabel}</span>
@@ -2144,11 +2206,9 @@
           </div>`);
       }
 
-      // Approval is now handled by ✓/✗ buttons on the pending tool card
       if (s.waitingApproval && !messages[messages.length - 1]?.tools?.length) {
-        // Fallback: if no tool card to attach buttons to, show inline approval
-        chatView.querySelector(".chat-view-inner")?.insertAdjacentHTML("beforeend", `
-          <div class="chat-msg" style="margin-top:8px;">
+        inner.insertAdjacentHTML("beforeend", `
+          <div class="chat-msg chat-ephemeral" style="margin-top:8px;">
             <div style="display:flex;align-items:center;gap:8px;padding:8px 0;">
               <div style="width:6px;height:6px;border-radius:50%;background:var(--amber);"></div>
               <span style="font-size:11px;color:var(--amber);">Waiting for approval</span>
@@ -2157,11 +2217,6 @@
             </div>
           </div>`);
       }
-
-      const isFirstLoad = !chatView.dataset.loaded;
-      const isNearBottom = chatView.scrollHeight - chatView.scrollTop - chatView.clientHeight < 150;
-      if (isFirstLoad || isNearBottom) chatView.scrollTop = chatView.scrollHeight;
-      chatView.dataset.loaded = "1";
     }
 
     function sendPtyChatMessage() {

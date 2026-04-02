@@ -296,6 +296,10 @@
   max-height: 160px;
   overflow-y: auto;
 }
+.chat-tool-error {
+  color: #f87171;
+  border-left: 2px solid rgba(239,68,68,0.5);
+}
 .chat-tool-diff {
   font-size: 11px;
   line-height: 1.4;
