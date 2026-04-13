@@ -110,6 +110,32 @@
   word-wrap: break-word;
 }
 
+/* Long message collapse */
+.chat-text.collapsed {
+  max-height: 300px;
+  overflow: hidden;
+  position: relative;
+}
+.chat-text.collapsed::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 60px;
+  background: linear-gradient(transparent, var(--bg));
+  pointer-events: none;
+}
+.chat-see-more {
+  display: inline-block;
+  font-size: 11px;
+  color: var(--purple);
+  cursor: pointer;
+  padding: 4px 0;
+  margin-top: 2px;
+}
+.chat-see-more:hover { text-decoration: underline; }
+
 /* User messages — flat, no bubble */
 .chat-user .chat-text {
   color: var(--text);

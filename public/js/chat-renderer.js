@@ -16,6 +16,13 @@ function formatMsgTime(ts) {
   } catch { return ""; }
 }
 const _expandedCards = new Set();
+const COLLAPSE_THRESHOLD = 800; // chars — messages longer than this get a "See more" toggle
+
+function wrapCollapsible(html, rawText) {
+  if (!rawText || rawText.length < COLLAPSE_THRESHOLD) return html;
+  const id = 'cm-' + Math.random().toString(36).slice(2, 8);
+  return `<div id="${id}" class="collapsed">${html}</div><span class="chat-see-more" onclick="(function(){var el=document.getElementById('${id}');el.classList.toggle('collapsed');this.textContent=el.classList.contains('collapsed')?'See more ▼':'See less ▲';}).call(this)">See more ▼</span>`;
+}
 
 function renderMessages(messages, provider, opts) {
   // opts: { waitingApproval, ptyId } — for interactive sessions with pending approval
@@ -31,7 +38,7 @@ function renderMessages(messages, provider, opts) {
           <span>You</span>
           ${userTime ? `<span class="chat-timestamp">${userTime}</span>` : ''}
         </div>
-        <div class="chat-text">${formatText(m.text?.trim())}</div>
+        <div class="chat-text">${wrapCollapsible(formatText(m.text?.trim()), m.text)}</div>
       </div>`;
     } else {
       const mi = msgIdx++;
@@ -74,7 +81,7 @@ function renderMessages(messages, provider, opts) {
           ${m.text ? '<button class="chat-msg-copy" onclick="copyMessage(this)">Copy</button>' : ''}
         </div>
         ${toolsHtml}
-        ${m.text ? `<div class="chat-text" data-raw="${encodeURIComponent(m.text.trim())}">${formatText(m.text?.trim())}</div>` : ""}
+        ${m.text ? `<div class="chat-text" data-raw="${encodeURIComponent(m.text.trim())}">${wrapCollapsible(formatText(m.text?.trim()), m.text)}</div>` : ""}
       </div>`;
     }
   }).join("");
