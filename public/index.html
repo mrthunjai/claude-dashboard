@@ -199,7 +199,7 @@
       max-width: 700px;
       border-right: 1px solid var(--border);
       overflow-y: auto;
-      padding: 12px;
+      padding: 8px 6px;
       flex-shrink: 0;
     }
     .monitor-panel.collapsed {
@@ -296,12 +296,12 @@
 
     /* ── Session Card ─────────────────────── */
     .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px 14px;
-      margin-bottom: 6px;
-      transition: background 0.2s, border-color 0.2s, box-shadow 0.2s, opacity 0.2s;
+      background: transparent;
+      border: none;
+      border-radius: 6px;
+      padding: 6px 10px;
+      margin-bottom: 1px;
+      transition: background 0.15s, opacity 0.2s;
       position: relative;
       cursor: default;
     }
@@ -311,15 +311,13 @@
     .card:hover { background: var(--surface-hover); }
 
     .card.waiting {
-      border-color: rgba(245,158,11,0.4);
-      box-shadow: 0 0 16px rgba(245,158,11,0.06);
+      background: var(--amber-dim);
     }
 
     .card.inactive { opacity: 0.45; }
 
     .card.interactive { cursor: pointer; }
     .card.interactive.selected {
-      border-color: var(--accent-60);
       background: var(--accent-6);
     }
 
@@ -332,7 +330,8 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 6px;
+      margin-bottom: 0;
+      min-height: 22px;
     }
 
     .card-identity { display: flex; align-items: center; gap: 8px; }
@@ -343,10 +342,15 @@
       flex-shrink: 0;
     }
 
-    .dot-active { background: var(--green); box-shadow: 0 0 6px var(--green-glow); }
-    .dot-waiting { background: var(--amber); box-shadow: 0 0 6px var(--amber-glow); }
+    .dot-active { background: var(--green); box-shadow: 0 0 6px var(--green-glow); animation: dot-pulse 2s ease-in-out infinite; }
+    .dot-waiting { background: var(--amber); box-shadow: 0 0 6px var(--amber-glow); animation: dot-pulse 1.5s ease-in-out infinite; }
     .dot-inactive { background: #3f3f46; }
     .dot-exited { background: #3f3f46; }
+
+    @keyframes dot-pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.6; transform: scale(1.3); }
+    }
 
     .card-folder { font-size: 13px; font-weight: 600; }
 
@@ -354,36 +358,33 @@
       font-size: 10px;
       color: var(--text-muted);
       font-family: "SF Mono", "Fira Code", monospace;
-      background: var(--tint-4);
-      padding: 1px 6px;
-      border-radius: 4px;
     }
 
     .card-meta {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       font-size: 10px;
       color: var(--text-muted);
-      margin-right: 16px;
       flex-shrink: 0;
+      white-space: nowrap;
+      transition: opacity 0.15s;
     }
+    .card:hover .card-meta { opacity: 0; }
+    .card:hover .btn-dismiss { opacity: 1; }
 
     .card-row-2 {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      margin-bottom: 4px;
+      display: none;
     }
 
     .activity-pill {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      font-size: 10px;
+      gap: 3px;
+      font-size: 9px;
       font-weight: 500;
-      padding: 1px 7px;
-      border-radius: 5px;
+      padding: 0 5px;
+      border-radius: 3px;
     }
 
     .pill-reading { background: var(--blue-dim); color: var(--blue); }
@@ -397,7 +398,7 @@
     .pill-browsing { background: var(--blue-dim); color: var(--blue); }
 
     .card-tool {
-      font-size: 10px;
+      font-size: 9px;
       color: var(--text-muted);
       font-family: "SF Mono", "Fira Code", monospace;
       overflow: hidden;
@@ -406,10 +407,10 @@
     }
 
     .card-title {
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--text);
-      margin-bottom: 3px;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-dim);
+      margin: 1px 0 0 15px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -419,42 +420,34 @@
 
     .card-prompt {
       font-size: 11px;
-      color: var(--text-dim);
-      margin-bottom: 4px;
+      color: var(--text-muted);
+      margin: 1px 0 0 15px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
 
     .card-message {
-      font-size: 12px;
-      color: var(--text-dim);
-      line-height: 1.4;
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      -webkit-box-orient: vertical;
-      overflow: hidden;
+      display: none;
     }
 
-    .card-type {
-      font-size: 9px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      padding: 1px 5px;
-      border-radius: 3px;
+    .transcript-match .card-message {
+      display: block;
+      font-size: 11px;
       color: var(--text-muted);
-      background: var(--tint-4);
+      margin: 2px 0 0 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .transcript-match .card-message mark {
+      background: var(--amber-dim);
+      color: var(--amber);
+      border-radius: 2px;
+      padding: 0 2px;
     }
 
-    .card-type-interactive {
-      color: var(--purple);
-      background: var(--purple-dim);
-    }
-    .card-type-codex {
-      color: #10a37f;
-      background: rgba(16, 163, 127, 0.1);
-    }
+    .card-type { display: none; }
 
     /* ── Approval ─────────────────────────── */
     .approval-row {
@@ -499,8 +492,9 @@
     /* ── Card dismiss ─────────────────────── */
     .btn-dismiss {
       position: absolute;
-      top: 8px;
-      right: 8px;
+      top: 50%;
+      right: 6px;
+      transform: translateY(-50%);
       background: none;
       border: none;
       color: var(--text-muted);
@@ -510,9 +504,9 @@
       transition: opacity 0.15s;
       padding: 2px 5px;
       border-radius: 4px;
+      z-index: 1;
     }
 
-    .card:hover .btn-dismiss { opacity: 1; }
     .btn-dismiss:hover { color: var(--red); background: var(--red-dim); }
 
     /* ── Right: Terminal Panel ─────────────── */
@@ -2586,7 +2580,7 @@
             <span style="font-size:10px;color:var(--text-muted);">${r.matchCount} match${r.matchCount !== 1 ? "es" : ""}</span>
           </div>
           ${r.title ? `<div class="card-title">${esc(r.title)}</div>` : ""}
-          <div class="card-message" style="font-size:11px;color:var(--text-muted);font-style:italic;">...${snippet}...</div>
+          <div class="card-message">...${snippet}...</div>
         </div>`;
       }).join("");
 
@@ -2699,13 +2693,11 @@
             <div class="card-identity">
               <div class="status-dot ${dotClass}" data-role="dot"></div>
               <span class="card-folder">${esc(s.folderName)}</span>
-              ${s.gitBranch ? `<span class="card-branch" data-role="branch">${esc(s.gitBranch)}</span>` : ""}
               ${s.waitingApproval ? `<span class="badge badge-alert" data-role="wait-badge" style="font-size:9px;padding:1px 7px;">WAITING</span>` : ""}
             </div>
             <div class="card-meta">
               ${s.model ? `<span data-role="model">${shortModel(s.model)}</span>` : ""}
-              <span class="card-type card-type-interactive">PTY</span>
-              ${s.provider === "codex" ? '<span class="card-type card-type-codex">CODEX</span>' : ''}
+              ${s.gitBranch ? `<span class="card-branch" data-role="branch">${esc(s.gitBranch)}</span>` : ""}
             </div>
           </div>
           ${s.title ? `<div class="card-title" data-role="title">${esc(s.title)}</div>` : ""}
@@ -2808,12 +2800,10 @@
             <div class="card-identity">
               <div class="status-dot ${dotClass}" data-role="dot"></div>
               <span class="card-folder">${esc(s.folderName)}</span>
-              ${s.gitBranch ? `<span class="card-branch" data-role="branch">${esc(s.gitBranch)}</span>` : ""}
               ${s.waitingApproval ? `<span class="badge badge-alert" data-role="wait-badge" style="font-size:9px;padding:1px 7px;">WAITING</span>` : ""}
             </div>
             <div class="card-meta">
               ${s.model ? `<span data-role="model">${shortModel(s.model)}</span>` : ""}
-              ${s.provider === "codex" ? '<span class="card-type card-type-codex">CODEX</span>' : ''}
               <span data-role="time">${timeAgo(s.lastUpdate)}</span>
             </div>
           </div>
