@@ -104,7 +104,7 @@ function scanForSessions() {
 }
 
 function decodeProjectPath(encoded) {
-  // "-Users-mj-ai-drive-fe" → "/Users/mj/ai-drive-fe"
+  // "-Users-alex-my-app" → "/Users/alex/my-app"
   // Dashes encode "/" but directory names can also contain dashes.
   // Greedily resolve by checking which paths exist on disk.
   const parts = encoded.replace(/^-/, "").split("-");
